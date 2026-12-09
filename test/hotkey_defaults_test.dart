@@ -19,6 +19,7 @@ Map<String, dynamic> _saved(Map<CaptureMode, HotKey?> keys) {
 }
 
 void main() {
+  orderTests();
   bool is_(HotKey? k, PhysicalKeyboardKey digit) =>
       k != null &&
       k.key == digit &&
@@ -89,5 +90,18 @@ void main() {
   test('a removed OCR shortcut stays removed', () {
     final json = _saved({CaptureMode.text: null});
     expect(AppSettings.fromJson(json).hotKeys[CaptureMode.text], isNull);
+  });
+}
+
+void orderTests() {
+  test('modes are declared in the order of their default shortcuts', () {
+    expect(CaptureMode.values.map((m) => m.name).toList(), [
+      'area',
+      'window',
+      'fullScreen',
+      'allScreens',
+      'text',
+      'qr',
+    ]);
   });
 }

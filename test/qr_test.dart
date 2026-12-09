@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shoshot/models/qr_content.dart';
@@ -89,6 +91,33 @@ void main() {
 
     test('a small code (2 px per module) still reads', () {
       expect(decodeQrCodes(_render(['small'], scale: 2, gap: 10)), ['small']);
+    });
+  });
+
+  group('real screenshot', () {
+    // Two side-by-side QR codes on a web page, 1912x501 as selected on a
+    // Linux desktop. The reader alone found nothing on it (it picks the wrong
+    // finder patterns when several codes are in view); tiles fix that.
+    testWidgets('two codes in a wide region are both read', (tester) async {
+      final bytes = File('test/fixtures/two_qr_codes_screen.png')
+          .readAsBytesSync();
+      final input = await tester.runAsync(() async {
+        final codec = await ui.instantiateImageCodec(bytes);
+        final frame = await codec.getNextFrame();
+        final data = await frame.image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        return QrInput(
+          frame.image.width,
+          frame.image.height,
+          data!.buffer.asUint8List(),
+        );
+      });
+      expect(input!.width, greaterThan(1800));
+      expect(decodeQrCodes(input).toSet(), {
+        'https://go.nanourls.com/download',
+        'https://go.nanourls.com/app-store',
+      });
     });
   });
 

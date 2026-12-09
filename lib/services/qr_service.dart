@@ -30,13 +30,24 @@ class QrInput {
   final Uint8List rgba;
 }
 
-/// Most codes looked for in one region; each pass hides the one it found.
+/// Most codes looked for in one pass; each pass hides the one it found.
 const _maxCodes = 8;
+
+/// Smallest tile (px) worth scanning on its own: a QR code needs about this.
+const _minTile = 160;
+
+/// Tiles scanned per image at most, and the time they may take: a whole
+/// 4K screen shouldn't keep the user waiting.
+const _maxTiles = 48;
+const _tileBudget = Duration(seconds: 4);
 
 /// Every QR code in [input], in the order found, without duplicates.
 ///
-/// The reader returns one code per pass, so after each hit the code's area is
-/// painted white and the image is read again until nothing more turns up.
+/// The reader returns one code per pass, and with several codes in view its
+/// finder-pattern search can pick the wrong three patterns and find none at
+/// all (seen on two side-by-side codes in a 1912x501 region). So the whole
+/// image is read first, then overlapping tiles about the size of one code:
+/// each tile usually holds a single code, which reads reliably.
 @visibleForTesting
 List<String> decodeQrCodes(QrInput input) {
   final w = input.width;
@@ -49,6 +60,44 @@ List<String> decodeQrCodes(QrInput input) {
         (0xFF << 24) | (rgba[o] << 16) | (rgba[o + 1] << 8) | rgba[o + 2];
   }
 
+  final found = <String>[];
+  void add(Iterable<String> texts) {
+    for (final t in texts) {
+      if (!found.contains(t)) found.add(t);
+    }
+  }
+
+  add(_readPasses(Int32List.fromList(pixels), w, h));
+
+  final clock = Stopwatch()..start();
+  var tiles = 0;
+  final shortSide = w < h ? w : h;
+  for (final side in [shortSide, shortSide ~/ 2]) {
+    if (side < _minTile) continue;
+    // One tile already covers the image: nothing new to learn from it.
+    if (w <= side * 1.2 && h <= side * 1.2) continue;
+    final step = side ~/ 2;
+    for (var y = 0; y < h; y += step) {
+      final tileH = (y + side > h ? h - y : side);
+      for (var x = 0; x < w; x += step) {
+        final tileW = (x + side > w ? w - x : side);
+        if (tileW < _minTile || tileH < _minTile) continue;
+        if (tiles++ >= _maxTiles || clock.elapsed > _tileBudget) return found;
+        final tile = Int32List(tileW * tileH);
+        for (var row = 0; row < tileH; row++) {
+          final from = (y + row) * w + x;
+          tile.setRange(row * tileW, (row + 1) * tileW, pixels, from);
+        }
+        add(_readPasses(tile, tileW, tileH));
+      }
+    }
+  }
+  return found;
+}
+
+/// Reads [pixels] (w x h, ARGB) repeatedly, hiding each code found, until no
+/// more turn up. Modifies [pixels].
+List<String> _readPasses(Int32List pixels, int w, int h) {
   final found = <String>[];
   for (var pass = 0; pass < _maxCodes; pass++) {
     final result = _decodeOnce(w, h, pixels);
