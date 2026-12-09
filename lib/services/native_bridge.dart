@@ -310,6 +310,18 @@ class NativeBridge {
     return ok ?? false;
   }
 
+  /// Linux: sets the pointer cursor to the first of [names] the current
+  /// cursor theme has (legacy themes lack the modern CSS names Flutter uses).
+  /// Returns false when none exists, so the caller can fall back.
+  Future<bool> setCursorByName(List<String> names) async {
+    try {
+      return await _channel.invokeMethod<bool>('setCursor', {'names': names}) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   Future<bool> hasScreenAccess() async =>
       await _channel.invokeMethod<bool>('hasScreenAccess') ?? true;
 

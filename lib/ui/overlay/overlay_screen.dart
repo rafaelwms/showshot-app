@@ -16,6 +16,7 @@ import '../../models/capture_mode.dart';
 import '../../models/capture_session.dart';
 import '../../models/window_info.dart';
 import '../widgets/common.dart';
+import '../widgets/cursor_compat.dart';
 import 'overlay_painter.dart';
 
 enum _DragKind { create, move, resize }
@@ -403,7 +404,7 @@ class _OverlayScreenState extends State<OverlayScreen> {
           builder: (context, constraints) {
             final size = constraints.biggest;
             return MouseRegion(
-              cursor: _cursorFor(_cursor),
+              cursor: adaptCursor(_cursorFor(_cursor)),
               child: Stack(
                 fit: StackFit.expand,
                 children: [

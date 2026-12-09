@@ -18,6 +18,7 @@ import '../../services/export_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/settings_service.dart';
 import '../widgets/common.dart';
+import '../widgets/cursor_compat.dart';
 import 'crop_cursors.dart';
 import 'editor_canvas.dart';
 import 'editor_controller.dart';
@@ -694,7 +695,7 @@ class _EditorCanvasState extends State<_EditorCanvas> {
       width: size.width,
       height: size.height,
       child: MouseRegion(
-        cursor: _cursor(),
+        cursor: adaptCursor(_cursor()),
         onHover: (event) {
           if (controller.tool == ToolType.select ||
               controller.tool == ToolType.crop) {

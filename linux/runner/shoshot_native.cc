@@ -24,6 +24,7 @@ namespace {
 
 struct NativeState {
   GtkWindow* window = nullptr;
+  FlView* view = nullptr;
   FlMethodChannel* channel = nullptr;
   bool overlay = false;
   int overlay_monitor = 0;
@@ -1297,6 +1298,38 @@ void MethodCallHandler(FlMethodChannel*, FlMethodCall* call,
         },
         g_object_ref(call));
     return;
+  } else if (strcmp(method, "setCursor") == 0) {
+    // Flutter asks GTK for CSS cursor names, which legacy X11 themes lack
+    // (gdk_cursor_new_from_name returns NULL and the arrow shows instead).
+    // Try each candidate name and set the first the theme has, on the same
+    // GdkWindow Flutter's own cursor handler uses.
+    bool ok = false;
+    FlValue* names =
+        args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
+            ? fl_value_lookup_string(args, "names")
+            : nullptr;
+    GdkWindow* gdk_window =
+        state->view != nullptr
+            ? gtk_widget_get_window(GTK_WIDGET(state->view))
+            : nullptr;
+    if (gdk_window != nullptr && names != nullptr &&
+        fl_value_get_type(names) == FL_VALUE_TYPE_LIST) {
+      GdkDisplay* display = gdk_window_get_display(gdk_window);
+      const size_t count = fl_value_get_length(names);
+      for (size_t i = 0; i < count && !ok; i++) {
+        FlValue* item = fl_value_get_list_value(names, i);
+        if (fl_value_get_type(item) != FL_VALUE_TYPE_STRING) continue;
+        GdkCursor* cursor =
+            gdk_cursor_new_from_name(display, fl_value_get_string(item));
+        if (cursor != nullptr) {
+          gdk_window_set_cursor(gdk_window, cursor);
+          g_object_unref(cursor);
+          ok = true;
+        }
+      }
+    }
+    g_autoptr(FlValue) v = fl_value_new_bool(ok);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(v));
   } else if (strcmp(method, "setClipboardImage") == 0) {
     bool ok = SetClipboardImage(ArgBytes(args, "rgba"),
                                 (int)ArgInt(args, "width", 0),
@@ -1402,6 +1435,7 @@ void shoshot_native_register(GtkWindow* window, FlView* view) {
   if (g_state != nullptr) return;
   g_state = new NativeState();
   g_state->window = window;
+  g_state->view = view;
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   g_state->channel = fl_method_channel_new(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)),
