@@ -23,6 +23,7 @@ Registro combinado com o Rafael em 2026-11-20. Status: `[ ]` pendente, `[~]` em 
 
 - [x] **M1 — Editor: ferramenta Crop.** Corte seletivo pelo usuário; proporções fixas (1:1, 3:4, 4:3, 16:9 …) e Custom (livre).
   - ✅ 2026-11-21 aprovado pelo Rafael no macOS ("ferramenta completa").
+  - 2026-12-09: alças mais fáceis de pegar (a lateral inteira vale como alça, cantos com zona maior) e cursores de redimensionamento (↔ ↕ ↖↘ ↗↙, mover por dentro). Continua na 1.3.0. Falta ver nos dispositivos e regerar os builds que carregam o recorte.
   - Implementado em 2026-11-21, falta compilar e testar manualmente: `ToolType.crop` (tecla `C`, transitória), `lib/models/crop.dart` (lógica pura), histórico com imagem (`UndoHistory` + `EditorSnapshot`), recorte de anotações que cruzam a borda (clip no canvas e no `ExportService.render`), debug `croprect`/`cropratio`/`cropapply`/`cropcancel`, testes em `test/crop_test.dart`.
 - [x] **M2 — Configurações/Editor: lembrar ajustes das ferramentas.** Opção liga/desliga para guardar cor, espessura (e demais estilos) e **última ferramenta usada**.
   - ✅ 2026-11-20 testado no Windows arm64 (MSIX 1.2.0.2/1.2.0.3).

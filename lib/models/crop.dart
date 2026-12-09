@@ -122,19 +122,61 @@ List<Offset> cropHandlePoints(Rect r) => [
   r.centerLeft,
 ];
 
-/// The handle of [r] nearest to [p] within [tolerance] (image pixels), if any.
+/// The handle of [r] under [p], with [tolerance] in image pixels around it.
+///
+/// Corners win (a slightly bigger zone, they are the hardest to hit); then
+/// every point within [tolerance] of an edge counts as that edge's handle —
+/// the whole side, not just its midpoint — so a side is easy to grab. The
+/// zones shrink for a small rect (never more than a third of its shortest
+/// side), so there is always an inside left to move it by.
 CropHandle? hitCropHandle(Rect r, Offset p, double tolerance) {
-  final points = cropHandlePoints(r);
+  final tol = math.min(tolerance, math.min(r.width, r.height) / 3);
+  final corners = cropHandlePoints(r);
+  const cornerHandles = [
+    CropHandle.topLeft,
+    CropHandle.topRight,
+    CropHandle.bottomRight,
+    CropHandle.bottomLeft,
+  ];
+  final cornerReach = tol * 1.25;
   CropHandle? best;
-  var bestDistance = tolerance;
-  for (var i = 0; i < points.length; i++) {
-    final d = (points[i] - p).distance;
+  var bestDistance = cornerReach;
+  for (final handle in cornerHandles) {
+    final d = (corners[handle.index] - p).distance;
     if (d <= bestDistance) {
       bestDistance = d;
-      best = CropHandle.values[i];
+      best = handle;
+    }
+  }
+  if (best != null) return best;
+
+  // Distance to each side segment; the nearest within tolerance wins.
+  final sides = <CropHandle, double>{
+    CropHandle.top: _distanceToSegment(p, r.topLeft, r.topRight),
+    CropHandle.right: _distanceToSegment(p, r.topRight, r.bottomRight),
+    CropHandle.bottom: _distanceToSegment(p, r.bottomRight, r.bottomLeft),
+    CropHandle.left: _distanceToSegment(p, r.bottomLeft, r.topLeft),
+  };
+  bestDistance = tol;
+  for (final entry in sides.entries) {
+    if (entry.value <= bestDistance) {
+      bestDistance = entry.value;
+      best = entry.key;
     }
   }
   return best;
+}
+
+double _distanceToSegment(Offset p, Offset a, Offset b) {
+  final ab = b - a;
+  final lengthSquared = ab.dx * ab.dx + ab.dy * ab.dy;
+  if (lengthSquared == 0) return (p - a).distance;
+  final t = _clamp(
+    ((p.dx - a.dx) * ab.dx + (p.dy - a.dy) * ab.dy) / lengthSquared,
+    0,
+    1,
+  );
+  return (p - (a + ab * t)).distance;
 }
 
 /// [rect] moved by [delta] (total drag distance), whole pixels, kept inside

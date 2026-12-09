@@ -18,6 +18,7 @@ import '../../services/export_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/settings_service.dart';
 import '../widgets/common.dart';
+import 'crop_cursors.dart';
 import 'editor_canvas.dart';
 import 'editor_controller.dart';
 import 'editor_panels.dart';
@@ -664,6 +665,18 @@ class _EditorCanvasState extends State<_EditorCanvas> {
           return SystemMouseCursors.move;
         }
         return SystemMouseCursors.basic;
+      case ToolType.crop:
+        // While dragging, keep the cursor of what is being dragged.
+        final dragging = controller.activeCropHandle;
+        if (dragging != null) return cursorForCropHandle(dragging);
+        if (controller.isMovingCrop) return SystemMouseCursors.move;
+        final p = _hover;
+        if (p != null) {
+          final handle = controller.cropHandleAt(p);
+          if (handle != null) return cursorForCropHandle(handle);
+          if (controller.isInsideCrop(p)) return SystemMouseCursors.move;
+        }
+        return SystemMouseCursors.precise;
       case ToolType.text:
         return SystemMouseCursors.text;
       case ToolType.hand:
@@ -683,7 +696,8 @@ class _EditorCanvasState extends State<_EditorCanvas> {
       child: MouseRegion(
         cursor: _cursor(),
         onHover: (event) {
-          if (controller.tool == ToolType.select) {
+          if (controller.tool == ToolType.select ||
+              controller.tool == ToolType.crop) {
             setState(() => _hover = event.localPosition);
           } else if (controller.tool == ToolType.stamp) {
             controller.setHover(event.localPosition);

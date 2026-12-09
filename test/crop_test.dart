@@ -1,9 +1,10 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shoshot/models/annotation.dart';
 import 'package:shoshot/models/crop.dart';
+import 'package:shoshot/ui/editor/crop_cursors.dart';
 import 'package:shoshot/models/edit_history.dart';
 
 const _bounds = Size(1000, 800);
@@ -242,6 +243,73 @@ void main() {
       expect(hitCropHandle(r, const Offset(98, 2), 5), CropHandle.topRight);
       expect(hitCropHandle(r, const Offset(50, 1), 5), CropHandle.top);
       expect(hitCropHandle(r, const Offset(50, 50), 5), isNull);
+    });
+
+    test('a whole side is a handle, not just its midpoint', () {
+      expect(hitCropHandle(r, const Offset(20, 3), 5), CropHandle.top);
+      expect(hitCropHandle(r, const Offset(80, -3), 5), CropHandle.top);
+      expect(hitCropHandle(r, const Offset(97, 25), 5), CropHandle.right);
+      expect(hitCropHandle(r, const Offset(30, 102), 5), CropHandle.bottom);
+      expect(hitCropHandle(r, const Offset(2, 70), 5), CropHandle.left);
+      // Past the tolerance it is the inside (move) again.
+      expect(hitCropHandle(r, const Offset(20, 8), 5), isNull);
+    });
+
+    test('corners win over the sides next to them, with a bigger zone', () {
+      expect(hitCropHandle(r, const Offset(3, 3), 5), CropHandle.topLeft);
+      // 6 px from the corner: outside the plain 5 px, inside the 1.25x reach.
+      expect(hitCropHandle(r, const Offset(6, 0), 5), CropHandle.topLeft);
+      expect(hitCropHandle(r, const Offset(0, 94), 5), CropHandle.bottomLeft);
+    });
+
+    test('a small rect keeps an inside to move it by', () {
+      const small = Rect.fromLTWH(0, 0, 30, 30);
+      // The zones shrink to a third of the shortest side (10 px).
+      expect(hitCropHandle(small, const Offset(15, 15), 40), isNull);
+      expect(hitCropHandle(small, const Offset(15, 2), 40), CropHandle.top);
+    });
+  });
+
+  group('cursorForCropHandle', () {
+    test('uses the two-headed arrow that matches each handle', () {
+      expect(
+        cursorForCropHandle(CropHandle.left),
+        SystemMouseCursors.resizeLeftRight,
+      );
+      expect(
+        cursorForCropHandle(CropHandle.right),
+        SystemMouseCursors.resizeLeftRight,
+      );
+      expect(
+        cursorForCropHandle(CropHandle.top),
+        SystemMouseCursors.resizeUpDown,
+      );
+      expect(
+        cursorForCropHandle(CropHandle.bottom),
+        SystemMouseCursors.resizeUpDown,
+      );
+      expect(
+        cursorForCropHandle(CropHandle.topLeft),
+        SystemMouseCursors.resizeUpLeftDownRight,
+      );
+      expect(
+        cursorForCropHandle(CropHandle.bottomRight),
+        SystemMouseCursors.resizeUpLeftDownRight,
+      );
+      expect(
+        cursorForCropHandle(CropHandle.topRight),
+        SystemMouseCursors.resizeUpRightDownLeft,
+      );
+      expect(
+        cursorForCropHandle(CropHandle.bottomLeft),
+        SystemMouseCursors.resizeUpRightDownLeft,
+      );
+    });
+
+    test('every handle has a cursor', () {
+      for (final h in CropHandle.values) {
+        expect(cursorForCropHandle(h), isNot(SystemMouseCursors.basic));
+      }
     });
   });
 

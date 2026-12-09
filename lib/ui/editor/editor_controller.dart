@@ -165,6 +165,29 @@ class EditorController extends ChangeNotifier {
   bool get canUndo => _history.canUndo;
   bool get canRedo => _history.canRedo;
   bool get isCropping => _cropRect != null;
+
+  /// On-screen reach (image pixels) of the crop handles: a fixed 10 screen
+  /// pixels whatever the zoom.
+  double get _cropTolerance => 10 / math.max(zoom, 0.01);
+
+  /// The crop handle under [p], for cursor feedback and for starting a resize.
+  CropHandle? cropHandleAt(Offset p) {
+    final rect = _cropRect;
+    return rect == null ? null : hitCropHandle(rect, p, _cropTolerance);
+  }
+
+  bool isInsideCrop(Offset p) => _cropRect?.contains(p) ?? false;
+
+  /// The handle being dragged right now (resize), so the cursor keeps its
+  /// arrows even when the pointer drifts off the handle.
+  CropHandle? get activeCropHandle =>
+      _drag == _DragKind.crop && _cropAction == _CropAction.resize
+      ? _cropHandle
+      : null;
+
+  /// True while the whole crop rect is being dragged.
+  bool get isMovingCrop =>
+      _drag == _DragKind.crop && _cropAction == _CropAction.move;
   Rect? get cropRect => _cropRect;
   CropRatio get cropRatio => _cropRatio;
   bool get hasAnnotations => _annotations.isNotEmpty;
@@ -656,7 +679,7 @@ class EditorController extends ChangeNotifier {
     _cropOrigin = rect;
     // Handles first (8 on-screen px around each), then the inside (move);
     // anywhere else starts a new rectangle.
-    final handle = hitCropHandle(rect, p, 10 / math.max(zoom, 0.01));
+    final handle = hitCropHandle(rect, p, _cropTolerance);
     if (handle != null) {
       _cropAction = _CropAction.resize;
       _cropHandle = handle;
