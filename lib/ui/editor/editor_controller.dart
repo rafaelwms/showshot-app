@@ -31,6 +31,7 @@ class EditorController extends ChangeNotifier {
     required ui.Image image,
     required this.pixelRatio,
     this.onOcrRegion,
+    this.onQrRegion,
     this.onToolSettingsChanged,
     ToolType? initialTool,
     AnnotationStyle? initialStyle,
@@ -62,6 +63,9 @@ class EditorController extends ChangeNotifier {
   /// user finishes an [ToolType.ocr] drag. The screen owns recognizing and
   /// copying the text — the controller only reports *where*.
   final void Function(Rect rect)? onOcrRegion;
+
+  /// Same for a [ToolType.qr] drag: the screen reads the QR code(s) in it.
+  final void Function(Rect rect)? onQrRegion;
 
   /// Called after an *explicit* user change of the active tool ([setTool]) or
   /// style ([setStyle], i.e. the properties bar). Style syncs caused by
@@ -467,7 +471,7 @@ class EditorController extends ChangeNotifier {
         _drag = _DragKind.draw;
         _dragStart = p;
         notifyListeners();
-      case ToolType.ocr:
+      case ToolType.ocr || ToolType.qr:
         commitTextEditing();
         _draft = ShapeAnnotation(
           id: newAnnotationId(),
@@ -602,9 +606,10 @@ class EditorController extends ChangeNotifier {
           draft = draft.appended(p); // the stroke ends where the pointer did
         }
         if (draft != null && !draft.isDegenerate) {
-          if (_tool == ToolType.ocr && draft is ShapeAnnotation) {
+          if ((_tool == ToolType.ocr || _tool == ToolType.qr) &&
+              draft is ShapeAnnotation) {
             // Not an annotation: report the region and leave nothing behind.
-            onOcrRegion?.call(draft.rect);
+            (_tool == ToolType.qr ? onQrRegion : onOcrRegion)?.call(draft.rect);
           } else {
             _pushHistory();
             _annotations = [..._annotations, draft];

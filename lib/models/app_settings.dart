@@ -167,6 +167,11 @@ class AppSettings {
       key: PhysicalKeyboardKey.digit5,
       modifiers: const [HotKeyModifier.control, HotKeyModifier.shift],
     ),
+    CaptureMode.qr: HotKey(
+      identifier: 'shoshot.qr',
+      key: PhysicalKeyboardKey.digit6,
+      modifiers: const [HotKeyModifier.control, HotKeyModifier.shift],
+    ),
   };
 
   factory AppSettings.defaults() => AppSettings(hotKeys: defaultHotKeys());

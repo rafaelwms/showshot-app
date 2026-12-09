@@ -13,6 +13,10 @@ enum CaptureMode {
   /// in, instead of an image.
   text,
 
+  /// Like [text], but reads a QR code: a link asks whether to open it in the
+  /// browser or copy it, anything else is copied.
+  qr,
+
   /// Captures every connected display at once and saves straight to disk
   /// (no overlay, no editor). Handled by `CaptureFlow`, never reaches the
   /// overlay.

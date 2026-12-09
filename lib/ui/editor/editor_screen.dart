@@ -13,12 +13,14 @@ import '../../core/theme.dart';
 import '../../debug/debug_server.dart';
 import '../../flow/capture_flow.dart';
 import '../../models/annotation.dart';
+import '../../models/qr_content.dart';
 import '../../models/tool_memory.dart';
 import '../../services/export_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/settings_service.dart';
 import '../widgets/common.dart';
 import '../widgets/cursor_compat.dart';
+import '../widgets/qr_dialog.dart';
 import 'crop_cursors.dart';
 import 'editor_canvas.dart';
 import 'editor_controller.dart';
@@ -100,6 +102,7 @@ class _EditorScreenState extends State<EditorScreen> {
         image: document.image,
         pixelRatio: document.pixelRatio,
         onOcrRegion: (rect) => _extractTextInRegion(rect),
+        onQrRegion: (rect) => _readQrInRegion(rect),
         onToolSettingsChanged: _scheduleToolMemory,
         initialTool: memory?.toolType,
         initialStyle: memory?.toStyle(document.pixelRatio),
@@ -110,6 +113,7 @@ class _EditorScreenState extends State<EditorScreen> {
         'discard' => _discard(),
         'saveAs' => _save(forceDialog: true),
         'extractText' => _extractText(),
+        'readQr' => _readQr(),
         _ => _save(),
       };
       _fitted = false;
@@ -216,6 +220,51 @@ class _EditorScreenState extends State<EditorScreen> {
       await _recognizeAndCopy(cropped);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Reads the QR codes in the whole canvas. Non-destructive like OCR: the
+  /// editor stays open.
+  Future<void> _readQr() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await _readQrIn(await _renderFinal());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Same, for the region dragged with the QR tool (`ToolType.qr`).
+  Future<void> _readQrInRegion(Rect rect) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final full = await _renderFinal();
+      final cropped = await ExportService.crop(full, rect);
+      full.dispose();
+      await _readQrIn(cropped);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Disposes [image]. Nothing found / plain text are reported like OCR; a
+  /// link or several codes open the question dialog.
+  Future<void> _readQrIn(ui.Image image) async {
+    final services = AppScope.of(context);
+    final codes = await services.flow.qr.readAll(image);
+    image.dispose();
+    if (!mounted) return;
+    switch (QrDecision.of(codes)) {
+      case QrNone():
+        await _announce(const FlowMessage(FlowMessageKind.noQrFound));
+      case QrCopy(:final text):
+        await Clipboard.setData(ClipboardData(text: text));
+        if (!mounted) return;
+        await _announce(const FlowMessage(FlowMessageKind.qrCopied));
+      case QrAsk(:final codes):
+        await showQrResults(context, codes);
     }
   }
 
@@ -410,6 +459,7 @@ class _EditorScreenState extends State<EditorScreen> {
       LogicalKeyboardKey.keyB => ToolType.blur,
       LogicalKeyboardKey.keyS => ToolType.stamp,
       LogicalKeyboardKey.keyO => ToolType.ocr,
+      LogicalKeyboardKey.keyQ => ToolType.qr,
       _ => null,
     };
     if (tool != null) {

@@ -299,7 +299,7 @@ class _OverlayScreenState extends State<OverlayScreen> {
         ? keyboard.isMetaPressed
         : keyboard.isControlPressed;
     final size = context.size ?? Size.zero;
-    final isTextMode = _session?.mode == CaptureMode.text;
+    final isTextMode = _isExtractMode;
 
     if (key == LogicalKeyboardKey.escape) {
       _finish(OverlayAction.cancel);
@@ -317,7 +317,7 @@ class _OverlayScreenState extends State<OverlayScreen> {
       _finish(OverlayAction.save);
     } else if (!isTextMode && command && key == LogicalKeyboardKey.keyE) {
       _finish(OverlayAction.edit);
-    } else if (command && key == LogicalKeyboardKey.keyT) {
+    } else if (command && key == LogicalKeyboardKey.keyT && !_isQrMode) {
       _finish(OverlayAction.extractText);
     } else if (_selection != null && _isArrow(key)) {
       final step = keyboard.isShiftPressed ? 10.0 : 1.0;
@@ -340,11 +340,18 @@ class _OverlayScreenState extends State<OverlayScreen> {
       key == LogicalKeyboardKey.arrowUp ||
       key == LogicalKeyboardKey.arrowDown;
 
+  /// Text and QR modes have one purpose each: confirming extracts (copies text
+  /// or reads the code) instead of producing an image.
+  bool get _isQrMode => _session?.mode == CaptureMode.qr;
+  bool get _isExtractMode => _session?.mode == CaptureMode.text || _isQrMode;
+  OverlayAction get _extractAction =>
+      _isQrMode ? OverlayAction.readQr : OverlayAction.extractText;
+
   void _confirmDefault() {
     // Text mode has one purpose: Enter always extracts text, regardless of
     // the "after capture" setting (which is about images).
-    if (_session?.mode == CaptureMode.text) {
-      _finish(OverlayAction.extractText);
+    if (_isExtractMode) {
+      _finish(_extractAction);
       return;
     }
     final action = AppScope.of(context).settings.settings.afterCaptureAction;
@@ -626,7 +633,7 @@ class _OverlayScreenState extends State<OverlayScreen> {
 
   Widget _buildActionBar(Strings strings, Size size) {
     final sel = _selection!;
-    final isTextMode = _session?.mode == CaptureMode.text;
+    final isTextMode = _isExtractMode;
     const barHeight = 44.0;
     // The bar sizes itself to its content (see `mainAxisSize.min` below); this
     // is only an estimate used to keep it from being positioned off-screen.
@@ -670,10 +677,10 @@ class _OverlayScreenState extends State<OverlayScreen> {
               ToolButton(
                 icon: icons.confirm,
                 iconSize: AppIcons.buttonSize,
-                tooltip: strings.extractText,
+                tooltip: _isQrMode ? strings.readQr : strings.extractText,
                 shortcut: 'Enter',
                 active: true,
-                onPressed: () => _finish(OverlayAction.extractText),
+                onPressed: () => _finish(_extractAction),
               )
             else ...[
               const SizedBox(width: 2),

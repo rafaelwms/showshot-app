@@ -38,5 +38,7 @@ class NotificationService {
         FlowMessageKind.captureFailed => strings.captureFailed,
         FlowMessageKind.textCopied => strings.textCopied,
         FlowMessageKind.noTextFound => strings.noTextFound,
+        FlowMessageKind.qrCopied => strings.qrCopied,
+        FlowMessageKind.noQrFound => strings.noQrFound,
       };
 }

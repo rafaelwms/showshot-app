@@ -7,6 +7,7 @@ import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../models/capture_mode.dart';
 import '../../services/notification_service.dart';
+import '../widgets/qr_dialog.dart';
 import '../widgets/common.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -37,6 +38,13 @@ class _HomeScreenState extends State<HomeScreen> {
   void _showPendingMessage() {
     if (!mounted) return;
     final services = AppScope.of(context);
+    // A QR code that needs a decision (a link, or several codes) was read
+    // while no window was up: ask now that Home is visible.
+    final qrCodes = services.flow.takePendingQr();
+    if (qrCodes != null) {
+      showQrResults(context, qrCodes);
+      return;
+    }
     final message = services.flow.lastMessage;
     if (message == null) return;
     services.flow.consumeMessage();
@@ -278,6 +286,7 @@ class _CaptureCardState extends State<_CaptureCard> {
     CaptureMode.window => Icons.web_asset_rounded,
     CaptureMode.fullScreen => Icons.desktop_windows_rounded,
     CaptureMode.text => Icons.text_fields_rounded,
+    CaptureMode.qr => Icons.qr_code_scanner_rounded,
     CaptureMode.allScreens => Icons.devices_rounded,
   };
 

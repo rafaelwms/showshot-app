@@ -72,7 +72,9 @@ class AppIcons {
   IconData get number =>
       _p(PhosphorRegular.numberCircleOne, PhosphorBold.numberCircleOne);
   IconData get blur => _p(PhosphorRegular.dropHalf, PhosphorBold.dropHalf);
-  IconData get ocr => _p(PhosphorRegular.scan, PhosphorBold.scan);
+  IconData get ocr =>
+      _p(PhosphorRegular.listMagnifyingGlass, PhosphorBold.listMagnifyingGlass);
+  IconData get qr => _p(PhosphorRegular.qrCode, PhosphorBold.qrCode);
 
   // Future tools (M6/M1).
   IconData get crop => _p(PhosphorRegular.crop, PhosphorBold.crop);

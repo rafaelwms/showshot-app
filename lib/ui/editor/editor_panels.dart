@@ -34,6 +34,7 @@ List<_ToolSpec> _toolSpecs(AppIcons i) => [
   _ToolSpec(ToolType.blur, i.blur, 'B'),
   _ToolSpec(ToolType.stamp, i.stamp, 'S'),
   _ToolSpec(ToolType.ocr, i.ocr, 'O'),
+  _ToolSpec(ToolType.qr, i.qr, 'Q'),
 ];
 
 String toolName(Strings strings, ToolType tool) => switch (tool) {
@@ -50,6 +51,7 @@ String toolName(Strings strings, ToolType tool) => switch (tool) {
   ToolType.blur => strings.toolBlur,
   ToolType.stamp => strings.toolStamp,
   ToolType.ocr => strings.extractText,
+  ToolType.qr => strings.toolQr,
   ToolType.crop => strings.toolCrop,
 };
 

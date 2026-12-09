@@ -101,6 +101,7 @@ MouseCursor toolCursor(ToolType tool, AppIcons icons) {
     ToolType.number => icons.number,
     ToolType.blur => icons.blur,
     ToolType.ocr => icons.ocr,
+    ToolType.qr => icons.qr,
     ToolType.crop => icons.crop,
     _ => null,
   };

@@ -29,7 +29,7 @@ class ToolMemory {
   /// Tools never restored as the starting tool: the OCR region tool and the
   /// crop tool are one-shot actions, not something to annotate with (after
   /// applying/cancelling a crop the editor returns to the previous tool).
-  static const transientTools = {ToolType.ocr, ToolType.crop};
+  static const transientTools = {ToolType.ocr, ToolType.qr, ToolType.crop};
 
   /// [ToolType.name] of the last non-transient tool; null = editor default.
   final String? tool;

@@ -18,4 +18,6 @@ enum FlowMessageKind {
   captureFailed,
   textCopied,
   noTextFound,
+  qrCopied,
+  noQrFound,
 }

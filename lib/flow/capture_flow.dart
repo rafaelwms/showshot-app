@@ -17,13 +17,15 @@ import '../services/native_bridge.dart';
 import '../services/notification_service.dart';
 import '../services/ocr_service.dart';
 import '../services/screen_layout.dart';
+import '../models/qr_content.dart';
+import '../services/qr_service.dart';
 import '../services/settings_service.dart';
 
 export '../models/flow_message.dart';
 
 enum FlowStage { idle, capturing, overlay, editor }
 
-enum OverlayAction { edit, copy, save, extractText, cancel }
+enum OverlayAction { edit, copy, save, extractText, readQr, cancel }
 
 class OverlayResult {
   const OverlayResult(this.action, [this.rect]);
@@ -60,6 +62,7 @@ class CaptureFlow extends ChangeNotifier with WindowListener {
     required this.export,
     required this.ocr,
     required this.notifications,
+    this.qr = const QrService(),
   }) {
     windowManager.addListener(this);
   }
@@ -72,6 +75,7 @@ class CaptureFlow extends ChangeNotifier with WindowListener {
   final CaptureService capture;
   final ExportService export;
   final OcrService ocr;
+  final QrService qr;
   final NotificationService notifications;
 
   final navigatorKey = GlobalKey<NavigatorState>();
@@ -103,6 +107,16 @@ class CaptureFlow extends ChangeNotifier with WindowListener {
   }
 
   FlowMessage? get lastMessage => _lastMessage;
+
+  /// QR codes read without a window to ask in (a link, or several codes);
+  /// Home shows the question once it is up. Cleared when taken.
+  List<String>? _pendingQr;
+
+  List<String>? takePendingQr() {
+    final codes = _pendingQr;
+    _pendingQr = null;
+    return codes;
+  }
 
   NavigatorState? get _navigator => navigatorKey.currentState;
 
@@ -241,6 +255,8 @@ class CaptureFlow extends ChangeNotifier with WindowListener {
               : null;
         case OverlayAction.extractText:
           copyResult = await _extractText(await session.crop(rect));
+        case OverlayAction.readQr:
+          copyResult = await _readQr(await session.crop(rect));
         case OverlayAction.save when saveDirect:
           image = await session.crop(rect);
           if (settings.settings.copyAfterSave) {
@@ -264,7 +280,9 @@ class CaptureFlow extends ChangeNotifier with WindowListener {
           await _finish();
         case OverlayAction.edit:
           await _openEditor(await session.crop(rect), session);
-        case OverlayAction.copy || OverlayAction.extractText:
+        case OverlayAction.copy ||
+            OverlayAction.extractText ||
+            OverlayAction.readQr:
           image?.dispose();
           _disposeSession();
           if (copyResult != null) {
@@ -394,6 +412,27 @@ class CaptureFlow extends ChangeNotifier with WindowListener {
     if (text == null) return const FlowMessage(FlowMessageKind.noTextFound);
     await Clipboard.setData(ClipboardData(text: text));
     return const FlowMessage(FlowMessageKind.textCopied);
+  }
+
+  /// Reads the QR codes in [image] and acts on them like [_extractText]: plain
+  /// text goes straight to the clipboard; a link or several codes need the
+  /// user's decision, which Home asks for ([takePendingQr]) since no window is
+  /// up. Disposes [image]; returns the outcome to report, or null when a
+  /// question is pending.
+  Future<FlowMessage?> _readQr(ui.Image image) async {
+    final codes = await qr.readAll(image);
+    image.dispose();
+    switch (QrDecision.of(codes)) {
+      case QrNone():
+        return const FlowMessage(FlowMessageKind.noQrFound);
+      case QrCopy(:final text):
+        await Clipboard.setData(ClipboardData(text: text));
+        return const FlowMessage(FlowMessageKind.qrCopied);
+      case QrAsk(:final codes):
+        _pendingQr = codes;
+        _homeForFeedback = true;
+        return null;
+    }
   }
 
   /// Called by the editor once the user copied/saved/discarded.

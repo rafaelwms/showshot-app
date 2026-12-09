@@ -22,6 +22,7 @@ enum ToolType {
   blur,
   stamp,
   ocr,
+  qr,
   crop,
 }
 

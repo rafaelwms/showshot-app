@@ -76,6 +76,16 @@ abstract class Strings {
   String get extractText;
   String get textCopied;
   String get noTextFound;
+  String get readQr;
+  String get toolQr;
+  String get qrCopied;
+  String get noQrFound;
+  String get qrLinkTitle;
+  String get qrLinkBody;
+  String qrManyTitle(int count);
+  String get qrManyHint;
+  String get qrOpen;
+  String get qrOpenFailed;
 
   // Editor
   String get toolSelect;
@@ -213,6 +223,7 @@ class _Pt extends Strings {
     CaptureMode.window => 'Janela',
     CaptureMode.fullScreen => 'Tela inteira',
     CaptureMode.text => 'Texto',
+    CaptureMode.qr => 'QR Code',
     CaptureMode.allScreens => 'Todas as telas',
   };
 
@@ -222,6 +233,7 @@ class _Pt extends Strings {
     CaptureMode.window => 'Clique em uma janela para capturá-la',
     CaptureMode.fullScreen => 'Captura o monitor sob o cursor',
     CaptureMode.text => 'Arraste para reconhecer o texto de uma região',
+    CaptureMode.qr => 'Arraste sobre um QR Code para lê-lo',
     CaptureMode.allScreens =>
       'Salva todos os monitores de uma vez, sem abrir o editor',
   };
@@ -315,6 +327,27 @@ class _Pt extends Strings {
   String get textCopied => 'Texto copiado';
   @override
   String get noTextFound => 'Nenhum texto encontrado';
+  @override
+  String get readQr => 'Ler QR Code';
+  @override
+  String get toolQr => 'Ler QR Code';
+  @override
+  String get qrCopied => 'Conteúdo do QR Code copiado';
+  @override
+  String get noQrFound => 'Nenhum QR Code encontrado';
+  @override
+  String get qrLinkTitle => 'QR Code com um link';
+  @override
+  String get qrLinkBody => 'Este QR Code leva a:';
+  @override
+  String qrManyTitle(int count) => 'Foram encontrados $count QR Codes';
+  @override
+  String get qrManyHint =>
+      'Escolha o que fazer com cada um. Para ler só um, selecione uma área menor.';
+  @override
+  String get qrOpen => 'Abrir no navegador';
+  @override
+  String get qrOpenFailed => 'Não foi possível abrir o link';
 
   @override
   String get toolSelect => 'Selecionar';
@@ -597,6 +630,7 @@ class _En extends Strings {
     CaptureMode.window => 'Window',
     CaptureMode.fullScreen => 'Full screen',
     CaptureMode.text => 'Text',
+    CaptureMode.qr => 'QR code',
     CaptureMode.allScreens => 'All screens',
   };
 
@@ -605,6 +639,7 @@ class _En extends Strings {
     CaptureMode.area => 'Drag to select a region of the screen',
     CaptureMode.window => 'Click a window to capture it',
     CaptureMode.text => 'Drag to recognize text in a region',
+    CaptureMode.qr => 'Drag over a QR code to read it',
     CaptureMode.fullScreen => 'Captures the display under the cursor',
     CaptureMode.allScreens =>
       'Saves every display at once, without opening the editor',
@@ -699,6 +734,27 @@ class _En extends Strings {
   String get textCopied => 'Text copied';
   @override
   String get noTextFound => 'No text found';
+  @override
+  String get readQr => 'Read QR code';
+  @override
+  String get toolQr => 'Read QR code';
+  @override
+  String get qrCopied => 'QR code content copied';
+  @override
+  String get noQrFound => 'No QR code found';
+  @override
+  String get qrLinkTitle => 'QR code with a link';
+  @override
+  String get qrLinkBody => 'This QR code points to:';
+  @override
+  String qrManyTitle(int count) => '$count QR codes found';
+  @override
+  String get qrManyHint =>
+      'Choose what to do with each one. To read just one, select a smaller area.';
+  @override
+  String get qrOpen => 'Open in browser';
+  @override
+  String get qrOpenFailed => 'Could not open the link';
 
   @override
   String get toolSelect => 'Select';

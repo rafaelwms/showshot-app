@@ -49,6 +49,11 @@ abstract final class PhosphorRegular {
   );
   static const IconData plus = IconData(0xe3d4, fontFamily: 'Phosphor');
   static const IconData prohibit = IconData(0xe3de, fontFamily: 'Phosphor');
+  static const IconData listMagnifyingGlass = IconData(
+    0xebe0,
+    fontFamily: 'Phosphor',
+  );
+  static const IconData qrCode = IconData(0xe3e6, fontFamily: 'Phosphor');
   static const IconData scan = IconData(0xebb6, fontFamily: 'Phosphor');
   static const IconData selection = IconData(0xe69a, fontFamily: 'Phosphor');
   static const IconData square = IconData(0xe45e, fontFamily: 'Phosphor');
@@ -144,6 +149,11 @@ abstract final class PhosphorBold {
     0xe3de,
     fontFamily: 'Phosphor-Bold',
   );
+  static const IconData listMagnifyingGlass = IconData(
+    0xebe0,
+    fontFamily: 'Phosphor-Bold',
+  );
+  static const IconData qrCode = IconData(0xe3e6, fontFamily: 'Phosphor-Bold');
   static const IconData scan = IconData(0xebb6, fontFamily: 'Phosphor-Bold');
   static const IconData selection = IconData(
     0xe69a,
