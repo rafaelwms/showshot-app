@@ -162,12 +162,13 @@ void _paintCrosshair(ui.Canvas canvas) {
     return path;
   }
 
-  // The black casing reaches 1.1 px past each end of the white line.
+  // White line 2 px wide (thinner than the arrows' 3.2 px shaft); the black
+  // casing is the same 1.1 px outline as the arrows, also past each end.
   canvas.drawPath(
     arms(gap - 1.1, _half + 1.1),
     ui.Paint()
       ..style = ui.PaintingStyle.stroke
-      ..strokeWidth = 3.4
+      ..strokeWidth = 2.0 + 2 * 1.1
       ..strokeCap = ui.StrokeCap.butt
       ..color = const ui.Color(0xFF000000)
       ..isAntiAlias = true,
@@ -176,7 +177,7 @@ void _paintCrosshair(ui.Canvas canvas) {
     arms(gap, _half),
     ui.Paint()
       ..style = ui.PaintingStyle.stroke
-      ..strokeWidth = 1.2
+      ..strokeWidth = 2.0
       ..strokeCap = ui.StrokeCap.butt
       ..color = const ui.Color(0xFFFFFFFF)
       ..isAntiAlias = true,
