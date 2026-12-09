@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shoshot/core/app_icons.dart';
+import 'package:shoshot/models/annotation.dart';
 import 'package:shoshot/ui/widgets/cursor_art.dart';
 import 'package:shoshot/ui/widgets/cursor_compat.dart';
 
@@ -35,6 +37,92 @@ void main() {
     expect(
       linuxCursorNames[SystemMouseCursors.resizeLeftRight]!.first,
       'ew-resize',
+    );
+  });
+
+  group('tool cursors', () {
+    const regular = AppIcons(false);
+    const bold = AppIcons(true);
+    final drawing = [
+      ToolType.arrow,
+      ToolType.line,
+      ToolType.rect,
+      ToolType.ellipse,
+      ToolType.pen,
+      ToolType.marker,
+      ToolType.number,
+      ToolType.blur,
+      ToolType.ocr,
+      ToolType.crop,
+    ];
+
+    test('Linux: each drawing tool gets its own cursor, cached', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final seen = <MouseCursor>{};
+      for (final tool in drawing) {
+        final cursor = toolCursor(tool, regular);
+        expect(cursor, isNot(SystemMouseCursors.precise), reason: tool.name);
+        expect(toolCursor(tool, regular), same(cursor), reason: tool.name);
+        seen.add(cursor);
+      }
+      expect(seen.length, drawing.length);
+      // Bold icons are a different picture.
+      expect(
+        toolCursor(ToolType.arrow, bold),
+        isNot(same(toolCursor(ToolType.arrow, regular))),
+      );
+    });
+
+    test('tools without their own pointer keep the plain crosshair', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      for (final tool in [
+        ToolType.select,
+        ToolType.hand,
+        ToolType.text,
+        ToolType.stamp,
+      ]) {
+        expect(
+          toolCursor(tool, regular),
+          same(adaptCursor(SystemMouseCursors.precise)),
+          reason: tool.name,
+        );
+      }
+    });
+
+    test('other platforms: plain crosshair for every tool', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      for (final tool in drawing) {
+        expect(toolCursor(tool, regular), SystemMouseCursors.precise);
+      }
+    });
+
+    test(
+      'the picture has the cross at the hotspot and the icon beside it',
+      () async {
+        final bmp = await renderCursorWith(
+          (canvas) => paintToolCursor(canvas, regular.arrow),
+          toolCursorSize,
+          1,
+        );
+        final px = toolCursorSize.round();
+        expect(bmp.width, px);
+        int alpha(int x, int y) => bmp.rgba[(y * px + x) * 4 + 3];
+        const hot = 11;
+        // Cross arms around the hotspot (the centre itself is the gap).
+        expect(alpha(hot, hot - 5), greaterThan(100));
+        expect(alpha(hot + 5, hot), greaterThan(100));
+        expect(alpha(hot, hot), lessThan(60));
+        // The icon is drawn lower right of the cross; the far corner is empty.
+        var iconPixels = 0;
+        for (var y = hot + 4; y < px; y++) {
+          for (var x = hot + 4; x < px; x++) {
+            if (alpha(x, y) > 0) iconPixels++;
+          }
+        }
+        expect(iconPixels, greaterThan(10));
+        expect(alpha(0, px - 1), 0);
+        expect(alpha(px - 1, 0), 0);
+      },
     );
   });
 

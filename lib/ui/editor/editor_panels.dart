@@ -165,6 +165,21 @@ class PropertiesBar extends StatelessWidget {
     if (controller.tool == ToolType.crop && controller.isCropping) {
       return _CropBar(controller: controller);
     }
+    if (controller.isCropArmed) {
+      // Nothing to set until an area is dragged; the options bar appears then.
+      return GlassPanel(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        radius: 16,
+        child: Text(
+          strings.cropDragHint,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: context.palette.textMuted,
+          ),
+        ),
+      );
+    }
     final style = controller.style;
     final tool = controller.tool;
     final selected = controller.selected;

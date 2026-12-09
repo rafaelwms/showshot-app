@@ -97,6 +97,7 @@ abstract class Strings {
   String get brushSize;
   String get hardness;
   String get stampNoSourceHint;
+  String get cropDragHint;
   String get toolHand;
   String get color;
   String get strokeWidth;
@@ -353,6 +354,8 @@ class _Pt extends Strings {
   String get hardness => 'Dureza';
   @override
   String get stampNoSourceHint => 'Alt+clique define a origem';
+  @override
+  String get cropDragHint => 'Arraste para escolher a área';
   @override
   String get toolHand => 'Mover tela';
   @override
@@ -735,6 +738,8 @@ class _En extends Strings {
   String get hardness => 'Hardness';
   @override
   String get stampNoSourceHint => 'Alt+click sets the source';
+  @override
+  String get cropDragHint => 'Drag to choose the area';
   @override
   String get toolHand => 'Pan';
   @override

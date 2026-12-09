@@ -123,7 +123,25 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onHardwareKey);
+  }
+
+  /// Tracks Alt (Option) for the clone stamp's source target; never consumes
+  /// the event.
+  bool _onHardwareKey(KeyEvent event) {
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.altLeft ||
+        key == LogicalKeyboardKey.altRight) {
+      _controller?.setAltHeld(HardwareKeyboard.instance.isAltPressed);
+    }
+    return false;
+  }
+
+  @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _flushToolMemory();
     if (DebugHooks.editor == _controller) {
       DebugHooks.editor = null;
@@ -348,10 +366,12 @@ class _EditorScreenState extends State<EditorScreen> {
       return KeyEventResult.handled;
     }
 
-    // Crop in progress: Enter applies, Esc cancels.
-    if (controller.isCropping) {
-      if (key == LogicalKeyboardKey.enter ||
-          key == LogicalKeyboardKey.numpadEnter) {
+    // Crop tool: Enter applies the area, Esc cancels (or leaves the armed
+    // tool, before any area was dragged).
+    if (controller.tool == ToolType.crop) {
+      if (controller.isCropping &&
+          (key == LogicalKeyboardKey.enter ||
+              key == LogicalKeyboardKey.numpadEnter)) {
         controller.applyCrop();
         return KeyEventResult.handled;
       }
@@ -651,7 +671,31 @@ class _EditorCanvasState extends State<_EditorCanvas> {
 
   EditorController get controller => widget.controller;
 
-  MouseCursor _cursor() {
+  // The stamp's pointer changes with Alt (source target instead of brush).
+  void _onAltChanged() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    controller.altHeld.addListener(_onAltChanged);
+  }
+
+  @override
+  void didUpdateWidget(_EditorCanvas old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.altHeld.removeListener(_onAltChanged);
+      widget.controller.altHeld.addListener(_onAltChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.altHeld.removeListener(_onAltChanged);
+    super.dispose();
+  }
+
+  MouseCursor _cursor(AppIcons icons) {
     if (controller.panEnabled) return SystemMouseCursors.grab;
     switch (controller.tool) {
       case ToolType.select:
@@ -667,6 +711,8 @@ class _EditorCanvasState extends State<_EditorCanvas> {
         }
         return SystemMouseCursors.basic;
       case ToolType.crop:
+        // Armed (no area yet): the tool's own pointer.
+        if (controller.isCropArmed) return toolCursor(ToolType.crop, icons);
         // While dragging, keep the cursor of what is being dragged.
         final dragging = controller.activeCropHandle;
         if (dragging != null) return cursorForCropHandle(dragging);
@@ -677,13 +723,18 @@ class _EditorCanvasState extends State<_EditorCanvas> {
           if (handle != null) return cursorForCropHandle(handle);
           if (controller.isInsideCrop(p)) return SystemMouseCursors.move;
         }
-        return SystemMouseCursors.precise;
+        return toolCursor(ToolType.crop, icons);
       case ToolType.text:
         return SystemMouseCursors.text;
       case ToolType.hand:
         return SystemMouseCursors.grab;
+      case ToolType.stamp:
+        // Alt: the target follows the pointer, so no second cross next to it.
+        return controller.altHeld.value
+            ? SystemMouseCursors.none
+            : SystemMouseCursors.precise;
       default:
-        return SystemMouseCursors.precise;
+        return toolCursor(controller.tool, icons);
     }
   }
 
@@ -695,13 +746,15 @@ class _EditorCanvasState extends State<_EditorCanvas> {
       width: size.width,
       height: size.height,
       child: MouseRegion(
-        cursor: adaptCursor(_cursor()),
+        cursor: adaptCursor(_cursor(AppIcons.of(context))),
         onHover: (event) {
           if (controller.tool == ToolType.select ||
               controller.tool == ToolType.crop) {
             setState(() => _hover = event.localPosition);
           } else if (controller.tool == ToolType.stamp) {
             controller.setHover(event.localPosition);
+            // Self-heals an Alt release the window never saw (focus lost).
+            controller.setAltHeld(HardwareKeyboard.instance.isAltPressed);
           }
         },
         onExit: (_) => controller.setHover(null),

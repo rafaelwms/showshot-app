@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/app_icons.dart';
+import '../../models/annotation.dart';
 import '../../services/native_bridge.dart';
 import 'cursor_art.dart';
 
@@ -72,13 +74,60 @@ final Map<SystemMouseCursor, List<String>> linuxCursorNames = {
 
 final Map<SystemMouseCursor, MouseCursor> _byKind = {
   for (final e in linuxCursorNames.entries)
-    e.key: _AppCursor(e.key, cursorShapes[e.key], e.value),
+    e.key: _AppCursor(
+      fallback: e.key,
+      baseId: cursorShapes[e.key]?.name,
+      names: e.value,
+      paint: cursorShapes[e.key] == null
+          ? null
+          : (canvas) => paintCursorShape(canvas, cursorShapes[e.key]!),
+      size: cursorLogicalSize,
+      hot: cursorHotspot,
+    ),
 };
+
+/// The pointer for a drawing tool: its own icon next to a small cross at the
+/// exact point the tool acts on. Tools without one (select, hand, text,
+/// clone stamp) and platforms without native cursor support get the plain
+/// crosshair (`precise`), as before.
+MouseCursor toolCursor(ToolType tool, AppIcons icons) {
+  final glyph = switch (tool) {
+    ToolType.arrow => icons.arrow,
+    ToolType.line => icons.line,
+    ToolType.rect => icons.rect,
+    ToolType.ellipse => icons.ellipse,
+    ToolType.pen => icons.pen,
+    ToolType.marker => icons.marker,
+    ToolType.number => icons.number,
+    ToolType.blur => icons.blur,
+    ToolType.ocr => icons.ocr,
+    ToolType.crop => icons.crop,
+    _ => null,
+  };
+  if (glyph == null || !_customCursorsEnabled) {
+    return adaptCursor(SystemMouseCursors.precise);
+  }
+  final key = '${tool.name}:${icons.bold}';
+  return _toolCursors[key] ??= _AppCursor(
+    fallback: SystemMouseCursors.precise,
+    baseId: 'tool-${tool.name}-${icons.bold ? 'bold' : 'regular'}',
+    names: linuxCursorNames[SystemMouseCursors.precise]!,
+    paint: (canvas) => paintToolCursor(canvas, glyph),
+    size: toolCursorSize,
+    hot: toolCursorHotspot,
+  );
+}
+
+final Map<String, MouseCursor> _toolCursors = {};
+
+/// Tool cursor keys currently cached (for tests).
+@visibleForTesting
+int get toolCursorCacheSize => _toolCursors.length;
 
 /// Shapes already handed to the native side, as "shape@scale".
 final Set<String> _registered = {};
 
-String _cursorId(CursorShape shape, int scale) => '${shape.name}@$scale';
+String _cursorId(String baseId, int scale) => '$baseId@$scale';
 
 int _currentScale() {
   final views = WidgetsBinding.instance.platformDispatcher.views;
@@ -86,21 +135,21 @@ int _currentScale() {
   return ratio.ceil().clamp(1, 4);
 }
 
-/// Draws [shape] and registers it natively once per scale. Returns its id,
+/// Draws [cursor] and registers it natively once per scale. Returns its id,
 /// or null when the native side refused it.
-Future<String?> _ensureRegistered(CursorShape shape) async {
+Future<String?> _ensureRegistered(_AppCursor cursor) async {
   final scale = _currentScale();
-  final id = _cursorId(shape, scale);
+  final id = _cursorId(cursor.baseId!, scale);
   if (_registered.contains(id)) return id;
-  final bitmap = await renderCursor(shape, scale);
+  final bitmap = await renderCursorWith(cursor.paint!, cursor.size, scale);
   final ok = await NativeBridge.instance.registerCursor(
     id: id,
     rgba: bitmap.rgba,
     width: bitmap.width,
     height: bitmap.height,
     scale: scale,
-    hotX: cursorHotspot,
-    hotY: cursorHotspot,
+    hotX: cursor.hot,
+    hotY: cursor.hot,
   );
   if (!ok) return null;
   _registered.add(id);
@@ -108,18 +157,31 @@ Future<String?> _ensureRegistered(CursorShape shape) async {
 }
 
 class _AppCursor extends MouseCursor {
-  const _AppCursor(this.fallback, this.shape, this.names);
+  const _AppCursor({
+    required this.fallback,
+    required this.baseId,
+    required this.names,
+    required this.paint,
+    required this.size,
+    required this.hot,
+  });
 
   final SystemMouseCursor fallback;
-  final CursorShape? shape;
+
+  /// Id the image is registered under (plus the scale); null = no drawing,
+  /// only theme names.
+  final String? baseId;
   final List<String> names;
+  final void Function(Canvas canvas)? paint;
+  final double size;
+  final double hot;
 
   @override
   MouseCursorSession createSession(int device) =>
       _AppCursorSession(this, device);
 
   @override
-  String get debugDescription => 'AppCursor(${shape?.name ?? names.first})';
+  String get debugDescription => 'AppCursor(${baseId ?? names.first})';
 }
 
 class _AppCursorSession extends MouseCursorSession {
@@ -130,9 +192,8 @@ class _AppCursorSession extends MouseCursorSession {
 
   @override
   Future<void> activate() async {
-    final shape = cursor.shape;
-    if (shape != null) {
-      final id = await _ensureRegistered(shape);
+    if (cursor.paint != null) {
+      final id = await _ensureRegistered(cursor);
       if (id != null && await NativeBridge.instance.setCursorById(id)) return;
     }
     if (await NativeBridge.instance.setCursorByName(cursor.names)) return;

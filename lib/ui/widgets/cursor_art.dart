@@ -2,6 +2,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/widgets.dart'
+    show IconData, TextDirection, TextPainter, TextSpan, TextStyle;
+
 /// The pointer shapes the app draws itself, so they look the same on every
 /// OS and in every cursor theme: white with a black outline, which stays
 /// visible over both light and dark screenshots.
@@ -35,12 +38,24 @@ class CursorBitmap {
 }
 
 /// Renders [shape] at [scale] (1 = standard, 2 = HiDPI...).
-Future<CursorBitmap> renderCursor(CursorShape shape, int scale) async {
-  final px = (cursorLogicalSize * scale).round();
+Future<CursorBitmap> renderCursor(CursorShape shape, int scale) =>
+    renderCursorWith(
+      (canvas) => paintCursorShape(canvas, shape),
+      cursorLogicalSize,
+      scale,
+    );
+
+/// Renders whatever [paint] draws in a [logicalSize] square at [scale].
+Future<CursorBitmap> renderCursorWith(
+  void Function(ui.Canvas canvas) paint,
+  double logicalSize,
+  int scale,
+) async {
+  final px = (logicalSize * scale).round();
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder);
   canvas.scale(scale.toDouble());
-  paintCursorShape(canvas, shape);
+  paint(canvas);
   final image = await recorder.endRecording().toImage(px, px);
   final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
   image.dispose();
@@ -148,8 +163,17 @@ ui.Path _doubleArrow(
     ..close();
 }
 
-void _paintCrosshair(ui.Canvas canvas) {
-  const gap = 2.5;
+void _paintCrosshair(ui.Canvas canvas) =>
+    _paintCross(canvas, gap: 2.5, reach: _half, line: 2.0);
+
+/// A cross centred on the origin: a white [line]-wide cross from [gap] to
+/// [reach], cased in the same 1.1 px black outline as the arrows.
+void _paintCross(
+  ui.Canvas canvas, {
+  required double gap,
+  required double reach,
+  required double line,
+}) {
   ui.Path arms(double from, double to) {
     final path = ui.Path();
     for (final s in const [-1.0, 1.0]) {
@@ -165,21 +189,60 @@ void _paintCrosshair(ui.Canvas canvas) {
   // White line 2 px wide (thinner than the arrows' 3.2 px shaft); the black
   // casing is the same 1.1 px outline as the arrows, also past each end.
   canvas.drawPath(
-    arms(gap - 1.1, _half + 1.1),
+    arms(gap - 1.1, reach + 1.1),
     ui.Paint()
       ..style = ui.PaintingStyle.stroke
-      ..strokeWidth = 2.0 + 2 * 1.1
+      ..strokeWidth = line + 2 * 1.1
       ..strokeCap = ui.StrokeCap.butt
       ..color = const ui.Color(0xFF000000)
       ..isAntiAlias = true,
   );
   canvas.drawPath(
-    arms(gap, _half),
+    arms(gap, reach),
     ui.Paint()
       ..style = ui.PaintingStyle.stroke
-      ..strokeWidth = 2.0
+      ..strokeWidth = line
       ..strokeCap = ui.StrokeCap.butt
       ..color = const ui.Color(0xFFFFFFFF)
       ..isAntiAlias = true,
   );
+}
+
+/// Logical size of a tool cursor and where its hotspot (the cross, i.e. the
+/// exact point the tool acts on) sits.
+const double toolCursorSize = 36;
+const double toolCursorHotspot = 11;
+
+/// A tool's own icon next to a small cross: the cross marks where a stroke
+/// starts, the icon says which tool is active. The icon sits to the lower
+/// right of the hotspot, in the same white-with-black-outline as the rest.
+void paintToolCursor(ui.Canvas canvas, IconData icon) {
+  canvas.save();
+  canvas.translate(toolCursorHotspot, toolCursorHotspot);
+  _paintCross(canvas, gap: 2, reach: 7.5, line: 1.6);
+  canvas.restore();
+
+  const size = 18.0;
+  const origin = ui.Offset(toolCursorHotspot + 4, toolCursorHotspot + 4);
+  final glyph = String.fromCharCode(icon.codePoint);
+  void draw(ui.Paint paint) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: glyph,
+        style: TextStyle(
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          fontSize: size,
+          height: 1,
+          foreground: paint,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    painter.paint(canvas, origin);
+    painter.dispose();
+  }
+
+  draw(_outlinePaint);
+  draw(_fillPaint);
 }

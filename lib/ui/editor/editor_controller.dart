@@ -80,7 +80,17 @@ class EditorController extends ChangeNotifier {
   /// stamps re-rasterize a layer each time they are painted).
   final ValueNotifier<Offset?> hover = ValueNotifier<Offset?>(null);
 
+  /// Alt (Option) is held: with the clone stamp tool the source target
+  /// follows the pointer, ready to be clicked into place. A notifier, like
+  /// [hover], so a key press doesn't repaint every annotation.
+  final ValueNotifier<bool> altHeld = ValueNotifier<bool>(false);
+
   bool _disposed = false;
+
+  void setAltHeld(bool held) {
+    if (_disposed || altHeld.value == held) return;
+    altHeld.value = held;
+  }
 
   /// Updates [hover]; ignored after [dispose] (a MouseRegion can still fire
   /// `onExit` while the editor is being torn down).
@@ -166,6 +176,9 @@ class EditorController extends ChangeNotifier {
   bool get canRedo => _history.canRedo;
   bool get isCropping => _cropRect != null;
 
+  /// The crop tool is active but no area has been dragged yet.
+  bool get isCropArmed => _tool == ToolType.crop && _cropRect == null;
+
   /// On-screen reach (image pixels) of the crop handles: a fixed 10 screen
   /// pixels whatever the zoom.
   double get _cropTolerance => 10 / math.max(zoom, 0.01);
@@ -230,8 +243,10 @@ class EditorController extends ChangeNotifier {
     // Switching away from the crop tool cancels the crop in progress.
     if (_tool == ToolType.crop) _clearCrop();
     if (tool == ToolType.crop) {
+      // The tool starts armed: nothing selected until the user drags the
+      // area to keep (the options bar appears with that rectangle).
       _toolBeforeCrop = _tool;
-      _cropRect = wholeImageRect(imageSize);
+      _cropRect = null;
       _cropRatio = CropRatio.free;
       hover.value = null;
     }
@@ -338,7 +353,7 @@ class EditorController extends ChangeNotifier {
   /// A crop in progress is abandoned (back to the previous tool) before an
   /// undo/redo/clear touches the document it was drawn on.
   void _clearCropForHistory() {
-    if (_cropRect != null) cancelCrop();
+    if (_tool == ToolType.crop) cancelCrop();
   }
 
   void deleteSelected() {
@@ -673,9 +688,14 @@ class EditorController extends ChangeNotifier {
 
   void _cropPointerDown(Offset p) {
     final rect = _cropRect;
-    if (rect == null) return;
     _drag = _DragKind.crop;
     _dragStart = p;
+    if (rect == null) {
+      // Armed: this drag draws the first rectangle.
+      _cropOrigin = null;
+      _cropAction = _CropAction.create;
+      return;
+    }
     _cropOrigin = rect;
     // Handles first (8 on-screen px around each), then the inside (move);
     // anywhere else starts a new rectangle.
@@ -693,25 +713,36 @@ class EditorController extends ChangeNotifier {
   void _cropPointerMove(Offset p, bool shift) {
     final origin = _cropOrigin;
     final start = _dragStart;
-    if (origin == null || start == null) return;
+    if (start == null) return;
+    // The first rectangle of an armed tool has no previous rect (origin).
+    if (origin == null && _cropAction != _CropAction.create) return;
     switch (_cropAction) {
       case _CropAction.move:
-        _cropRect = moveCropRect(origin, p - start, imageSize);
+        _cropRect = moveCropRect(origin!, p - start, imageSize);
       case _CropAction.resize:
         _cropRect = resizeCropRect(
-          rect: origin,
+          rect: origin!,
           handle: _cropHandle!,
           pointer: p,
           bounds: imageSize,
           ratio: _cropLockRatio(origin, shift),
         );
       case _CropAction.create:
-        _cropRect = cropRectFromDrag(
+        final drag = cropRectFromDrag(
           start,
           p,
           imageSize,
-          ratio: _cropLockRatio(origin, shift),
+          ratio: origin == null
+              ? _cropRatio.value(imageSize)
+              : _cropLockRatio(origin, shift),
         );
+        // Armed: the rectangle (and with it the options bar) shows up once
+        // the drag is big enough to count.
+        _cropRect =
+            origin == null &&
+                (drag.width < minCropSize || drag.height < minCropSize)
+            ? null
+            : drag;
     }
   }
 
@@ -760,7 +791,7 @@ class EditorController extends ChangeNotifier {
   /// Leaves the crop tool without changing the image; back to the previous
   /// tool.
   void cancelCrop() {
-    if (_cropRect == null) return;
+    if (_tool != ToolType.crop) return;
     _clearCrop();
     _tool = _toolBeforeCrop;
     if (_tool != ToolType.select) _selectedId = null;
@@ -933,6 +964,7 @@ class EditorController extends ChangeNotifier {
     _owned.clear();
     transformation.dispose();
     hover.dispose();
+    altHeld.dispose();
     super.dispose();
   }
 }

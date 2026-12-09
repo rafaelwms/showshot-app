@@ -161,6 +161,7 @@ class StampOverlayPainter extends CustomPainter {
         repaint: Listenable.merge([
           controller,
           controller.hover,
+          controller.altHeld,
           controller.transformation,
         ]),
       );
@@ -172,6 +173,13 @@ class StampOverlayPainter extends CustomPainter {
     if (controller.tool != ToolType.stamp) return;
     final inv = 1 / math.max(controller.zoom, 0.01);
     final pointer = controller.hover.value;
+    if (controller.altHeld.value) {
+      // Choosing a source: the target is the pointer. The previous source
+      // (and the brush) stay hidden; letting go without a click brings the
+      // previous source back.
+      if (pointer != null) _paintCrosshair(canvas, pointer, inv);
+      return;
+    }
     if (pointer != null) {
       // Brush outline: the nominal diameter, dark + light so it reads on any
       // content.
