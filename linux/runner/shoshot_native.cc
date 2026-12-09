@@ -12,7 +12,9 @@
 #include <gdk/gdkwayland.h>
 #endif
 
+#include <cairo.h>
 #include <climits>
+#include <map>
 #include <unistd.h>
 #include <cstdio>
 #include <cstring>
@@ -25,6 +27,8 @@ namespace {
 struct NativeState {
   GtkWindow* window = nullptr;
   FlView* view = nullptr;
+  // App-drawn cursors registered by Dart (`registerCursor`), by id.
+  std::map<std::string, GdkCursor*> cursors;
   FlMethodChannel* channel = nullptr;
   bool overlay = false;
   int overlay_monitor = 0;
@@ -1298,21 +1302,82 @@ void MethodCallHandler(FlMethodChannel*, FlMethodCall* call,
         },
         g_object_ref(call));
     return;
-  } else if (strcmp(method, "setCursor") == 0) {
-    // Flutter asks GTK for CSS cursor names, which legacy X11 themes lack
-    // (gdk_cursor_new_from_name returns NULL and the arrow shows instead).
-    // Try each candidate name and set the first the theme has, on the same
-    // GdkWindow Flutter's own cursor handler uses.
+  } else if (strcmp(method, "registerCursor") == 0) {
+    // Dart draws the app's cursors (same look on every OS) and hands over
+    // straight RGBA; GTK wants a premultiplied cairo surface, whose device
+    // scale makes the cursor sharp on HiDPI screens.
     bool ok = false;
-    FlValue* names =
-        args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
-            ? fl_value_lookup_string(args, "names")
-            : nullptr;
+    const std::string id = ArgString(args, "id");
+    FlValue* rgba = ArgBytes(args, "rgba");
+    const int w = (int)ArgInt(args, "width", 0);
+    const int h = (int)ArgInt(args, "height", 0);
+    const int scale = (int)ArgInt(args, "scale", 1);
     GdkWindow* gdk_window =
         state->view != nullptr
             ? gtk_widget_get_window(GTK_WIDGET(state->view))
             : nullptr;
-    if (gdk_window != nullptr && names != nullptr &&
+    if (!id.empty() && rgba != nullptr && gdk_window != nullptr && w > 0 &&
+        h > 0 && scale > 0 &&
+        fl_value_get_length(rgba) == (size_t)w * (size_t)h * 4) {
+      cairo_surface_t* surface =
+          cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+      if (cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS) {
+        const uint8_t* src = fl_value_get_uint8_list(rgba);
+        uint8_t* dst = cairo_image_surface_get_data(surface);
+        const int stride = cairo_image_surface_get_stride(surface);
+        cairo_surface_flush(surface);
+        for (int y = 0; y < h; y++) {
+          for (int x = 0; x < w; x++) {
+            const uint8_t* p = src + ((size_t)y * w + x) * 4;
+            uint8_t* q = dst + (size_t)y * stride + (size_t)x * 4;
+            const unsigned a = p[3];
+            // ARGB32 is a native-endian word: B,G,R,A bytes on little endian.
+            const uint32_t px = (a << 24) | ((p[0] * a / 255) << 16) |
+                                ((p[1] * a / 255) << 8) | (p[2] * a / 255);
+            memcpy(q, &px, 4);
+          }
+        }
+        cairo_surface_mark_dirty(surface);
+        cairo_surface_set_device_scale(surface, scale, scale);
+        GdkCursor* cursor = gdk_cursor_new_from_surface(
+            gdk_window_get_display(gdk_window), surface,
+            ArgDouble(args, "hotX", w / (2.0 * scale)),
+            ArgDouble(args, "hotY", h / (2.0 * scale)));
+        if (cursor != nullptr) {
+          auto old = state->cursors.find(id);
+          if (old != state->cursors.end()) g_object_unref(old->second);
+          state->cursors[id] = cursor;
+          ok = true;
+        }
+      }
+      cairo_surface_destroy(surface);
+    }
+    g_autoptr(FlValue) v = fl_value_new_bool(ok);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(v));
+  } else if (strcmp(method, "setCursor") == 0) {
+    // Sets the cursor on the same GdkWindow Flutter's own cursor handler
+    // uses: either a registered app-drawn cursor ("id"), or the first of
+    // several theme cursor "names" the current theme has. (Flutter asks GTK
+    // for CSS names, which legacy X11 themes lack: gdk_cursor_new_from_name
+    // returns NULL and the plain arrow shows instead.)
+    bool ok = false;
+    GdkWindow* gdk_window =
+        state->view != nullptr
+            ? gtk_widget_get_window(GTK_WIDGET(state->view))
+            : nullptr;
+    const std::string id = ArgString(args, "id");
+    if (gdk_window != nullptr && !id.empty()) {
+      auto it = state->cursors.find(id);
+      if (it != state->cursors.end()) {
+        gdk_window_set_cursor(gdk_window, it->second);
+        ok = true;
+      }
+    }
+    FlValue* names =
+        args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
+            ? fl_value_lookup_string(args, "names")
+            : nullptr;
+    if (!ok && gdk_window != nullptr && names != nullptr &&
         fl_value_get_type(names) == FL_VALUE_TYPE_LIST) {
       GdkDisplay* display = gdk_window_get_display(gdk_window);
       const size_t count = fl_value_get_length(names);

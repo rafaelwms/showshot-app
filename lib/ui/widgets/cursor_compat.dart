@@ -1,24 +1,42 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../services/native_bridge.dart';
+import 'cursor_art.dart';
 
-/// Linux: Flutter asks GTK for cursors by their modern CSS names
-/// (`ew-resize`, `move`, `text`...). Legacy X11 themes such as `whiteglass`
-/// don't have them, GTK returns no cursor, and the user sees the plain arrow.
-/// Those themes do ship the same shapes under their old X11 names
-/// (`sb_h_double_arrow`, `fleur`, `xterm`...), so for the cursors the app
-/// depends on we try each name in turn natively and keep the system cursor
-/// as the last fallback.
+/// Gives the app's pointers the same look on every OS.
 ///
-/// Everywhere else (and for cursors without an entry) [adaptCursor] returns
+/// The shapes in [CursorShape] are drawn by the app itself ([cursor_art.dart])
+/// and handed to the native side, which turns the image into a real cursor.
+/// For anything it can't do (a platform without that native support yet, or a
+/// native failure) the cursor falls back to named theme cursors — Linux only,
+/// because legacy X11 themes lack the CSS names Flutter asks for and GTK then
+/// shows the plain arrow — and finally to Flutter's own system cursor.
+///
+/// Everywhere else, and for cursors without an entry, [adaptCursor] returns
 /// its argument untouched.
 MouseCursor adaptCursor(MouseCursor cursor) {
-  if (defaultTargetPlatform != TargetPlatform.linux) return cursor;
-  return cursor is SystemMouseCursor ? _byKind[cursor] ?? cursor : cursor;
+  if (!_customCursorsEnabled || cursor is! SystemMouseCursor) return cursor;
+  return _byKind[cursor] ?? cursor;
 }
 
-/// Candidate GDK cursor names per system cursor, best first.
+/// Platforms whose runner implements `registerCursor` + `setCursor`.
+bool get _customCursorsEnabled => defaultTargetPlatform == TargetPlatform.linux;
+
+/// Our drawing for each system cursor the app uses.
+@visibleForTesting
+final Map<SystemMouseCursor, CursorShape> cursorShapes = {
+  SystemMouseCursors.resizeLeftRight: CursorShape.horizontal,
+  SystemMouseCursors.resizeUpDown: CursorShape.vertical,
+  SystemMouseCursors.resizeUpLeftDownRight: CursorShape.diagonalDown,
+  SystemMouseCursors.resizeUpRightDownLeft: CursorShape.diagonalUp,
+  SystemMouseCursors.move: CursorShape.move,
+  SystemMouseCursors.precise: CursorShape.crosshair,
+};
+
+/// Linux theme cursor names for what we don't draw (hand, text) and as the
+/// fallback for what we do, best first.
 @visibleForTesting
 final Map<SystemMouseCursor, List<String>> linuxCursorNames = {
   SystemMouseCursors.resizeLeftRight: [
@@ -46,6 +64,7 @@ final Map<SystemMouseCursor, List<String>> linuxCursorNames = {
     'sw-resize',
   ],
   SystemMouseCursors.move: ['move', 'all-scroll', 'fleur'],
+  SystemMouseCursors.precise: ['crosshair', 'cross'],
   SystemMouseCursors.grab: ['grab', 'openhand', 'hand1', 'hand2'],
   SystemMouseCursors.grabbing: ['grabbing', 'closedhand', 'fleur'],
   SystemMouseCursors.text: ['text', 'xterm'],
@@ -53,40 +72,75 @@ final Map<SystemMouseCursor, List<String>> linuxCursorNames = {
 
 final Map<SystemMouseCursor, MouseCursor> _byKind = {
   for (final e in linuxCursorNames.entries)
-    e.key: _NativeNamedCursor(e.key, e.value),
+    e.key: _AppCursor(e.key, cursorShapes[e.key], e.value),
 };
 
-/// A cursor activated through the native bridge by trying [names] in order.
-class _NativeNamedCursor extends MouseCursor {
-  const _NativeNamedCursor(this.fallback, this.names);
+/// Shapes already handed to the native side, as "shape@scale".
+final Set<String> _registered = {};
+
+String _cursorId(CursorShape shape, int scale) => '${shape.name}@$scale';
+
+int _currentScale() {
+  final views = WidgetsBinding.instance.platformDispatcher.views;
+  final ratio = views.isEmpty ? 1.0 : views.first.devicePixelRatio;
+  return ratio.ceil().clamp(1, 4);
+}
+
+/// Draws [shape] and registers it natively once per scale. Returns its id,
+/// or null when the native side refused it.
+Future<String?> _ensureRegistered(CursorShape shape) async {
+  final scale = _currentScale();
+  final id = _cursorId(shape, scale);
+  if (_registered.contains(id)) return id;
+  final bitmap = await renderCursor(shape, scale);
+  final ok = await NativeBridge.instance.registerCursor(
+    id: id,
+    rgba: bitmap.rgba,
+    width: bitmap.width,
+    height: bitmap.height,
+    scale: scale,
+    hotX: cursorHotspot,
+    hotY: cursorHotspot,
+  );
+  if (!ok) return null;
+  _registered.add(id);
+  return id;
+}
+
+class _AppCursor extends MouseCursor {
+  const _AppCursor(this.fallback, this.shape, this.names);
 
   final SystemMouseCursor fallback;
+  final CursorShape? shape;
   final List<String> names;
 
   @override
   MouseCursorSession createSession(int device) =>
-      _NativeNamedCursorSession(this, device);
+      _AppCursorSession(this, device);
 
   @override
-  String get debugDescription => 'NativeNamedCursor(${names.first})';
+  String get debugDescription => 'AppCursor(${shape?.name ?? names.first})';
 }
 
-class _NativeNamedCursorSession extends MouseCursorSession {
-  _NativeNamedCursorSession(_NativeNamedCursor super.cursor, super.device);
+class _AppCursorSession extends MouseCursorSession {
+  _AppCursorSession(_AppCursor super.cursor, super.device);
 
   @override
-  _NativeNamedCursor get cursor => super.cursor as _NativeNamedCursor;
+  _AppCursor get cursor => super.cursor as _AppCursor;
 
   @override
   Future<void> activate() async {
-    final ok = await NativeBridge.instance.setCursorByName(cursor.names);
-    if (!ok) {
-      // Same call Flutter's own system cursors make.
-      await SystemChannels.mouseCursor.invokeMethod<void>(
-        'activateSystemCursor',
-        <String, Object?>{'device': device, 'kind': cursor.fallback.kind},
-      );
+    final shape = cursor.shape;
+    if (shape != null) {
+      final id = await _ensureRegistered(shape);
+      if (id != null && await NativeBridge.instance.setCursorById(id)) return;
     }
+    if (await NativeBridge.instance.setCursorByName(cursor.names)) return;
+    // Same call Flutter's own system cursors make.
+    await SystemChannels.mouseCursor.invokeMethod<void>(
+      'activateSystemCursor',
+      <String, Object?>{'device': device, 'kind': cursor.fallback.kind},
+    );
   }
 
   @override

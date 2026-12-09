@@ -310,6 +310,44 @@ class NativeBridge {
     return ok ?? false;
   }
 
+  /// Hands the native side a cursor image (straight RGBA, drawn at [scale]
+  /// device pixels per logical pixel; the hotspot is in logical pixels) to
+  /// show later by [id] through [setCursorById]. False when unsupported.
+  Future<bool> registerCursor({
+    required String id,
+    required Uint8List rgba,
+    required int width,
+    required int height,
+    required int scale,
+    required double hotX,
+    required double hotY,
+  }) async {
+    try {
+      return await _channel.invokeMethod<bool>('registerCursor', {
+            'id': id,
+            'rgba': rgba,
+            'width': width,
+            'height': height,
+            'scale': scale,
+            'hotX': hotX,
+            'hotY': hotY,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Shows a cursor registered with [registerCursor]. False if unknown.
+  Future<bool> setCursorById(String id) async {
+    try {
+      return await _channel.invokeMethod<bool>('setCursor', {'id': id}) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// Linux: sets the pointer cursor to the first of [names] the current
   /// cursor theme has (legacy themes lack the modern CSS names Flutter uses).
   /// Returns false when none exists, so the caller can fall back.
