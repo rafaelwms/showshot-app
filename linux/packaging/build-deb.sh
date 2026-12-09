@@ -187,8 +187,7 @@ Architecture: $arch
 Maintainer: $MAINTAINER
 Installed-Size: $installed_size
 Depends: $depends
-Recommends: xdg-desktop-portal, xdg-desktop-portal-gnome | xdg-desktop-portal-backend, tesseract-ocr
-Suggests: tesseract-ocr-por
+Recommends: xdg-desktop-portal, xdg-desktop-portal-gnome | xdg-desktop-portal-backend, tesseract-ocr, tesseract-ocr-por
 Section: graphics
 Priority: optional
 Homepage: https://showshot.rafaelwms.com

@@ -64,7 +64,7 @@ Future<void> main(List<String> args) async {
         );
       }
     };
-  final ocr = OcrService(native);
+  final ocr = OcrService(native, appLanguage: () => settings.settings.language);
   final flow = CaptureFlow(
     settings: settings,
     native: native,

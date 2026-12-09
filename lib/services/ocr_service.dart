@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../models/app_settings.dart';
 import 'native_bridge.dart';
 
 /// Recognizes text in a screenshot.
@@ -12,9 +13,14 @@ import 'native_bridge.dart';
 /// out to `tesseract` if it's on `$PATH` — the same "ask an external tool"
 /// pattern [CaptureService] already uses for Wayland screenshots.
 class OcrService {
-  OcrService(this._native);
+  OcrService(this._native, {this._appLanguage});
 
   final NativeBridge _native;
+
+  /// The language the user picked for the app, if any. A Portuguese app on an
+  /// English-locale desktop is the common case where the OS language alone
+  /// would leave tesseract reading Portuguese text with the English model.
+  final AppLanguage Function()? _appLanguage;
 
   /// Returns the recognized text, or null if none was found / recognition
   /// isn't available on this platform.
@@ -58,14 +64,29 @@ class OcrService {
     }
   }
 
-  String? _languages;
+  Set<String>? _installedLanguages;
 
   /// tesseract only reads English unless told otherwise, which drops accents
-  /// (Portuguese "não" comes out as "nao"). Use the OS language plus English,
-  /// limited to the traineddata packs actually installed
-  /// (`tesseract-ocr-por`, …).
+  /// (Portuguese "não" comes out as "nao", "ç" as "¢"). Use the app's language
+  /// and the OS language plus English, limited to the traineddata packs
+  /// actually installed (`tesseract-ocr-por`, …). Measured on a Portuguese
+  /// screenshot: English alone 90%, Portuguese + English 98.6% similar.
   Future<String> _tesseractLanguages() async {
-    if (_languages != null) return _languages!;
+    final installed = _installedLanguages ??= await _listInstalledLanguages();
+    final app = switch (_appLanguage?.call()) {
+      AppLanguage.portuguese => 'por',
+      AppLanguage.english => 'eng',
+      _ => null,
+    };
+    final system = _iso639_2[Platform.localeName.split(RegExp('[_.-]')).first];
+    return chooseTesseractLanguages(
+      installed: installed,
+      app: app,
+      system: system,
+    );
+  }
+
+  Future<Set<String>> _listInstalledLanguages() async {
     final installed = <String>{};
     try {
       final result = await Process.run('tesseract', ['--list-langs']);
@@ -74,22 +95,44 @@ class OcrService {
         (result.stdout as String).split('\n').skip(1).map((l) => l.trim()),
       );
     } catch (_) {}
-    const iso639_2 = {
-      'pt': 'por',
-      'en': 'eng',
-      'es': 'spa',
-      'fr': 'fra',
-      'de': 'deu',
-      'it': 'ita',
-      'nl': 'nld',
-      'pl': 'pol',
-      'ru': 'rus',
-      'ja': 'jpn',
-      'zh': 'chi_sim',
-      'ko': 'kor',
-    };
-    final system = iso639_2[Platform.localeName.split(RegExp('[_.-]')).first];
-    final wanted = {?system, 'eng'}.where(installed.contains);
-    return _languages = wanted.join('+');
+    return installed;
   }
+}
+
+const _iso639_2 = {
+  'pt': 'por',
+  'en': 'eng',
+  'es': 'spa',
+  'fr': 'fra',
+  'de': 'deu',
+  'it': 'ita',
+  'nl': 'nld',
+  'pl': 'pol',
+  'ru': 'rus',
+  'ja': 'jpn',
+  'zh': 'chi_sim',
+  'ko': 'kor',
+};
+
+/// The tesseract `-l` value: the app's language, the OS language and English,
+/// limited to the [installed] packs; then any other known pack that is
+/// installed (a Portuguese pack on an English desktop is a signal), at most
+/// three languages in all — more models cost time and start to cost accuracy.
+/// Empty when nothing usable is installed.
+@visibleForTesting
+String chooseTesseractLanguages({
+  required Set<String> installed,
+  String? app,
+  String? system,
+}) {
+  final wanted = <String>{
+    ?app,
+    ?system,
+    'eng',
+  }.where(installed.contains).toList();
+  for (final code in _iso639_2.values) {
+    if (wanted.length >= 3) break;
+    if (installed.contains(code) && !wanted.contains(code)) wanted.add(code);
+  }
+  return wanted.join('+');
 }
