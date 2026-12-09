@@ -43,6 +43,37 @@ enum TrayAction {
   final CaptureMode? mode;
 }
 
+bool _isCtrlShiftDigit(HotKey? hotKey, PhysicalKeyboardKey digit) =>
+    hotKey != null &&
+    hotKey.key == digit &&
+    hotKey.modifiers?.toSet().length == 2 &&
+    hotKey.modifiers!.contains(HotKeyModifier.control) &&
+    hotKey.modifiers!.contains(HotKeyModifier.shift);
+
+/// 1.3.0 moved two defaults: OCR from Ctrl+Shift+4 to 5 and "All screens"
+/// from 5 to 4 (the order of the modes in the menu). A saved OCR key still on
+/// its old default was never customized, so it follows the new default —
+/// otherwise the new "All screens" default would collide with it. Keys the
+/// user changed are left alone.
+void _migrateSwappedDefaults(
+  Map<CaptureMode, HotKey?> hotKeys,
+  Map<CaptureMode, HotKey?> defaults,
+) {
+  final allScreens = hotKeys[CaptureMode.allScreens];
+  final allScreensIsOldDefault =
+      allScreens == null ||
+      _isCtrlShiftDigit(allScreens, PhysicalKeyboardKey.digit5) ||
+      _isCtrlShiftDigit(allScreens, PhysicalKeyboardKey.digit4);
+  if (_isCtrlShiftDigit(
+        hotKeys[CaptureMode.text],
+        PhysicalKeyboardKey.digit4,
+      ) &&
+      allScreensIsOldDefault) {
+    hotKeys[CaptureMode.text] = defaults[CaptureMode.text];
+    hotKeys[CaptureMode.allScreens] = defaults[CaptureMode.allScreens];
+  }
+}
+
 /// User preferences. Immutable; use [copyWith] and persist via SettingsService.
 class AppSettings {
   const AppSettings({
@@ -159,12 +190,12 @@ class AppSettings {
     ),
     CaptureMode.text: HotKey(
       identifier: 'shoshot.text',
-      key: PhysicalKeyboardKey.digit4,
+      key: PhysicalKeyboardKey.digit5,
       modifiers: const [HotKeyModifier.control, HotKeyModifier.shift],
     ),
     CaptureMode.allScreens: HotKey(
       identifier: 'shoshot.allscreens',
-      key: PhysicalKeyboardKey.digit5,
+      key: PhysicalKeyboardKey.digit4,
       modifiers: const [HotKeyModifier.control, HotKeyModifier.shift],
     ),
     CaptureMode.qr: HotKey(
@@ -295,6 +326,7 @@ class AppSettings {
         hotKeys[mode] = defaults.hotKeys[mode];
       }
     }
+    _migrateSwappedDefaults(hotKeys, defaults.hotKeys);
     return AppSettings(
       hotKeys: hotKeys,
       launchAtStartup: json['launchAtStartup'] as bool? ?? false,

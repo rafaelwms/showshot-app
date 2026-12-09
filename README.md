@@ -30,7 +30,9 @@ Site: <https://showshot.rafaelwms.com>
 | Capturar área | `Ctrl+Shift+1` (`⌃⇧1` no macOS) |
 | Capturar janela | `Ctrl+Shift+2` |
 | Capturar tela inteira | `Ctrl+Shift+3` |
-| Capturar texto (OCR) | `Ctrl+Shift+4` |
+| Todas as telas | `Ctrl+Shift+4` |
+| Capturar texto (OCR) | `Ctrl+Shift+5` |
+| Ler QR Code | `Ctrl+Shift+6` |
 
 Todos podem ser alterados em **Configurações → Atalhos** (clique no campo e pressione a
 combinação; `Backspace` remove).
