@@ -96,3 +96,8 @@ M8 vem antes de M6/M1 para que as ferramentas novas já nasçam com os ícones n
 ## Notas para o changelog
 
 - Linux/Wayland: o novo atalho "Todas as telas" muda o conjunto de atalhos, então o GNOME ou o KDE vão pedir uma vez para confirmar os atalhos depois da atualização.
+
+## Builds: ícones e cursores (dez/2026)
+
+- **Todo build de release usa `--no-tree-shake-icons`** (`flutter build windows|macos|linux|appbundle`...). O corte de ícones do Flutter removeu da fonte Phosphor os glifos novos (OCR, QR) e não enxerga glifos escolhidos em tempo de execução (cursores com ícone). A fonte inteira tem 488 KB; conferir `data/flutter_assets/assets/fonts/phosphor/Phosphor.ttf` no pacote (8 KB = cortada).
+- Cursores desenhados pelo app (`registerCursor` / `setCursor`) agora existem em Linux (GDK), Windows (`CreateIconIndirect` + subclasse de `WM_SETCURSOR` na janela da view) e macOS (`NSCursor`).

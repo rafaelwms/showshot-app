@@ -20,11 +20,29 @@ import 'cursor_art.dart';
 /// its argument untouched.
 MouseCursor adaptCursor(MouseCursor cursor) {
   if (!_customCursorsEnabled || cursor is! SystemMouseCursor) return cursor;
-  return _byKind[cursor] ?? cursor;
+  final known = _byKind[cursor];
+  if (known != null) return known;
+  // Linux needs nothing else. Elsewhere an app-drawn pointer stays in force
+  // until told otherwise, so every other system cursor must say so first.
+  if (defaultTargetPlatform == TargetPlatform.linux) return cursor;
+  return _plain[cursor] ??= _AppCursor(
+    fallback: cursor,
+    baseId: null,
+    names: const [],
+    paint: null,
+    size: cursorLogicalSize,
+    hot: cursorHotspot,
+  );
 }
 
-/// Platforms whose runner implements `registerCursor` + `setCursor`.
-bool get _customCursorsEnabled => defaultTargetPlatform == TargetPlatform.linux;
+final Map<SystemMouseCursor, MouseCursor> _plain = {};
+
+/// Platforms whose runner implements `registerCursor` + `setCursor`: all the
+/// desktop ones, so the pointers look the same everywhere.
+bool get _customCursorsEnabled =>
+    defaultTargetPlatform == TargetPlatform.linux ||
+    defaultTargetPlatform == TargetPlatform.windows ||
+    defaultTargetPlatform == TargetPlatform.macOS;
 
 /// Our drawing for each system cursor the app uses.
 @visibleForTesting

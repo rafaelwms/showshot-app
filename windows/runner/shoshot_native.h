@@ -6,6 +6,7 @@
 #include <flutter/method_channel.h>
 #include <windows.h>
 
+#include <map>
 #include <memory>
 #include <string>
 
@@ -20,8 +21,12 @@
 // `physical / scale`.
 class ShoShotNative {
  public:
-  ShoShotNative(HWND hwnd, flutter::BinaryMessenger* messenger);
+  // [view] is Flutter's child view window; it receives WM_SETCURSOR.
+  ShoShotNative(HWND hwnd, HWND view, flutter::BinaryMessenger* messenger);
   ~ShoShotNative();
+
+  // The app-drawn cursor currently in force, or null for Flutter's own.
+  HCURSOR ActiveCursor() const { return active_cursor_; }
 
  private:
   void HandleMethodCall(
@@ -38,6 +43,9 @@ class ShoShotNative {
                          const std::vector<uint8_t>& rgba, int width,
                          int height);
   int64_t CurrentAccentArgb();
+  // Builds a cursor from straight RGBA pixels and keeps it under [id].
+  bool RegisterCursor(const std::string& id, const std::vector<uint8_t>& rgba,
+                      int width, int height, int hot_x, int hot_y);
   void RecognizeText(
       std::vector<uint8_t> png,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
@@ -56,6 +64,9 @@ class ShoShotNative {
 
  private:
   HWND hwnd_;
+  HWND view_;
+  std::map<std::string, HCURSOR> cursors_;
+  HCURSOR active_cursor_ = nullptr;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 
   // Saved window state while the overlay is active.

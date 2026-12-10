@@ -9,6 +9,7 @@
 #include <shlobj.h>
 #include <appmodel.h>
 #include <winreg.h>
+#include <commctrl.h>
 
 #include <algorithm>
 #include <cstring>
@@ -315,8 +316,34 @@ BOOL CALLBACK WindowEnumProc(HWND hwnd, LPARAM lparam) {
 
 }  // namespace
 
-ShoShotNative::ShoShotNative(HWND hwnd, flutter::BinaryMessenger* messenger)
-    : hwnd_(hwnd) {
+namespace {
+
+// Flutter's view window answers WM_SETCURSOR by re-applying the last system
+// cursor it was told about, which would undo an app-drawn cursor on every
+// mouse move. While one is active it is applied here instead.
+LRESULT CALLBACK CursorSubclassProc(HWND hwnd, UINT message, WPARAM wparam,
+                                    LPARAM lparam, UINT_PTR, DWORD_PTR ref) {
+  if (message == WM_SETCURSOR && LOWORD(lparam) == HTCLIENT) {
+    HCURSOR cursor = reinterpret_cast<ShoShotNative*>(ref)->ActiveCursor();
+    if (cursor) {
+      SetCursor(cursor);
+      return TRUE;
+    }
+  }
+  return DefSubclassProc(hwnd, message, wparam, lparam);
+}
+
+constexpr UINT_PTR kCursorSubclassId = 1;
+
+}  // namespace
+
+ShoShotNative::ShoShotNative(HWND hwnd, HWND view,
+                             flutter::BinaryMessenger* messenger)
+    : hwnd_(hwnd), view_(view) {
+  if (view_) {
+    SetWindowSubclass(view_, CursorSubclassProc, kCursorSubclassId,
+                      reinterpret_cast<DWORD_PTR>(this));
+  }
   channel_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
       messenger, "shoshot/native",
       &flutter::StandardMethodCodec::GetInstance());
@@ -329,6 +356,58 @@ ShoShotNative::ShoShotNative(HWND hwnd, flutter::BinaryMessenger* messenger)
 
 ShoShotNative::~ShoShotNative() {
   if (channel_) channel_->SetMethodCallHandler(nullptr);
+  if (view_) RemoveWindowSubclass(view_, CursorSubclassProc, kCursorSubclassId);
+  active_cursor_ = nullptr;
+  for (auto& entry : cursors_) DestroyCursor(entry.second);
+}
+
+bool ShoShotNative::RegisterCursor(const std::string& id,
+                                   const std::vector<uint8_t>& rgba, int width,
+                                   int height, int hot_x, int hot_y) {
+  if (width <= 0 || height <= 0 ||
+      rgba.size() < static_cast<size_t>(width) * height * 4) {
+    return false;
+  }
+  auto existing = cursors_.find(id);
+  if (existing != cursors_.end()) return true;
+
+  BITMAPINFO info = {};
+  info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  info.bmiHeader.biWidth = width;
+  info.bmiHeader.biHeight = -height;  // top-down
+  info.bmiHeader.biPlanes = 1;
+  info.bmiHeader.biBitCount = 32;
+  info.bmiHeader.biCompression = BI_RGB;
+  void* bits = nullptr;
+  HDC screen = GetDC(nullptr);
+  HBITMAP color =
+      CreateDIBSection(screen, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+  ReleaseDC(nullptr, screen);
+  if (!color || !bits) return false;
+
+  // Straight RGBA -> premultiplied BGRA, which is what GDI blends.
+  uint8_t* out = static_cast<uint8_t*>(bits);
+  const size_t count = static_cast<size_t>(width) * height;
+  for (size_t i = 0; i < count; ++i) {
+    const uint8_t a = rgba[i * 4 + 3];
+    out[i * 4 + 0] = static_cast<uint8_t>(rgba[i * 4 + 2] * a / 255);
+    out[i * 4 + 1] = static_cast<uint8_t>(rgba[i * 4 + 1] * a / 255);
+    out[i * 4 + 2] = static_cast<uint8_t>(rgba[i * 4 + 0] * a / 255);
+    out[i * 4 + 3] = a;
+  }
+  HBITMAP mask = CreateBitmap(width, height, 1, 1, nullptr);
+  ICONINFO icon = {};
+  icon.fIcon = FALSE;
+  icon.xHotspot = static_cast<DWORD>(hot_x);
+  icon.yHotspot = static_cast<DWORD>(hot_y);
+  icon.hbmMask = mask;
+  icon.hbmColor = color;
+  HCURSOR cursor = CreateIconIndirect(&icon);
+  DeleteObject(color);
+  DeleteObject(mask);
+  if (!cursor) return false;
+  cursors_[id] = cursor;
+  return true;
 }
 
 void ShoShotNative::HandleMethodCall(
@@ -398,6 +477,26 @@ void ShoShotNative::HandleMethodCall(
 #else
     result->NotImplemented();
 #endif
+  } else if (method == "registerCursor") {
+    const double scale = GetNumberArg(args, "scale", 1);
+    result->Success(EncodableValue(RegisterCursor(
+        GetArg<std::string>(args, "id", ""), GetBytesArg(args, "rgba"),
+        static_cast<int>(GetIntArg(args, "width", 0)),
+        static_cast<int>(GetIntArg(args, "height", 0)),
+        static_cast<int>(GetNumberArg(args, "hotX", 0) * scale + 0.5),
+        static_cast<int>(GetNumberArg(args, "hotY", 0) * scale + 0.5))));
+  } else if (method == "setCursor") {
+    // By id: one of ours. Anything else (theme names are a Linux thing)
+    // hands the pointer back to Flutter, which then sets a system cursor.
+    auto found = cursors_.find(GetArg<std::string>(args, "id", ""));
+    if (found != cursors_.end()) {
+      active_cursor_ = found->second;
+      SetCursor(active_cursor_);
+      result->Success(EncodableValue(true));
+    } else {
+      active_cursor_ = nullptr;
+      result->Success(EncodableValue(false));
+    }
   } else if (method == "isPackaged") {
     result->Success(EncodableValue(IsPackagedProcess()));
   } else if (method == "startupTaskState") {

@@ -27,6 +27,11 @@ final class ShoShotNative: NSObject {
   private var savedHasShadow = true
   private var overlayScreen: NSScreen?
 
+  // App-drawn pointers (see lib/ui/widgets/cursor_compat.dart), by id.
+  private var cursors: [String: NSCursor] = [:]
+  private var activeCursor: NSCursor?
+  private var cursorMonitor: Any?
+
   init(window: NSWindow, messenger: FlutterBinaryMessenger) {
     self.window = window
     super.init()
@@ -35,6 +40,17 @@ final class ShoShotNative: NSObject {
       self?.handle(call, result: result)
     }
     observeSystemAccent()
+    // Flutter re-applies the last system cursor it was told about as the
+    // pointer moves; while an app-drawn one is active, put it back once the
+    // event has been dispatched.
+    cursorMonitor = NSEvent.addLocalMonitorForEvents(
+      matching: [.mouseMoved, .cursorUpdate, .leftMouseDragged, .mouseEntered]
+    ) { [weak self] event in
+      if self?.activeCursor != nil {
+        DispatchQueue.main.async { self?.reapplyCursor() }
+      }
+      return event
+    }
     UNUserNotificationCenter.current().delegate = self
     // Backs the `launch_at_startup` package using SMAppService (macOS 13+).
     launchChannel = FlutterMethodChannel(name: "launch_at_startup", binaryMessenger: messenger)
@@ -146,6 +162,19 @@ final class ShoShotNative: NSObject {
       // `SMAppService` login items can't carry command-line arguments, so
       // this is how Dart learns the app was launched at login.
       result(["atLogin": AppDelegate.launchedAsLoginItem])
+    case "registerCursor":
+      result(registerCursor(args))
+    case "setCursor":
+      // By id: one of ours. Anything else (theme names are a Linux thing)
+      // hands the pointer back to Flutter, which then sets a system cursor.
+      if let id = args["id"] as? String, let cursor = cursors[id] {
+        activeCursor = cursor
+        cursor.set()
+        result(true)
+      } else {
+        activeCursor = nil
+        result(false)
+      }
     case "recognizeText":
       guard let png = (args["png"] as? FlutterStandardTypedData)?.data else {
         result(nil)
@@ -155,6 +184,48 @@ final class ShoShotNative: NSObject {
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  // MARK: - Cursors
+
+  private func reapplyCursor() {
+    guard let cursor = activeCursor, window.isVisible else { return }
+    let p = window.mouseLocationOutsideOfEventStream
+    if window.contentView?.bounds.contains(p) == true { cursor.set() }
+  }
+
+  /// Straight RGBA pixels (`scale` pixels per point) -> NSCursor.
+  private func registerCursor(_ args: [String: Any]) -> Bool {
+    guard let id = args["id"] as? String,
+      let rgba = (args["rgba"] as? FlutterStandardTypedData)?.data,
+      let width = (args["width"] as? NSNumber)?.intValue,
+      let height = (args["height"] as? NSNumber)?.intValue,
+      width > 0, height > 0, rgba.count >= width * height * 4
+    else { return false }
+    if cursors[id] != nil { return true }
+    let scale = max((args["scale"] as? NSNumber)?.doubleValue ?? 1, 1)
+    let hotX = (args["hotX"] as? NSNumber)?.doubleValue ?? 0
+    let hotY = (args["hotY"] as? NSNumber)?.doubleValue ?? 0
+
+    var pixels = [UInt8](rgba.prefix(width * height * 4))
+    for i in stride(from: 0, to: pixels.count, by: 4) {
+      let a = Int(pixels[i + 3])
+      pixels[i] = UInt8(Int(pixels[i]) * a / 255)
+      pixels[i + 1] = UInt8(Int(pixels[i + 1]) * a / 255)
+      pixels[i + 2] = UInt8(Int(pixels[i + 2]) * a / 255)
+    }
+    guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+      let image = CGImage(
+        width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+        bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+        provider: provider, decode: nil, shouldInterpolate: false,
+        intent: .defaultIntent)
+    else { return false }
+    let nsImage = NSImage(
+      cgImage: image, size: NSSize(width: Double(width) / scale, height: Double(height) / scale))
+    cursors[id] = NSCursor(image: nsImage, hotSpot: NSPoint(x: hotX, y: hotY))
+    return true
   }
 
   // MARK: - Save folder (security-scoped bookmark)

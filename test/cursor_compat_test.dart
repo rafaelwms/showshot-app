@@ -10,7 +10,7 @@ void main() {
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
   test('platforms without native cursor support keep the system cursors', () {
-    for (final p in [TargetPlatform.macOS, TargetPlatform.windows]) {
+    for (final p in [TargetPlatform.android, TargetPlatform.iOS]) {
       debugDefaultTargetPlatformOverride = p;
       expect(
         adaptCursor(SystemMouseCursors.resizeUpDown),
@@ -27,6 +27,24 @@ void main() {
       expect(adaptCursor(c), same(adaptCursor(c)));
     }
     expect(adaptCursor(SystemMouseCursors.click), SystemMouseCursors.click);
+  });
+
+  test('Windows and macOS draw the same pointers as Linux', () {
+    for (final p in [TargetPlatform.windows, TargetPlatform.macOS]) {
+      debugDefaultTargetPlatformOverride = p;
+      for (final c in cursorShapes.keys) {
+        expect(adaptCursor(c), isNot(same(c)), reason: '$p $c');
+      }
+      // Every other system cursor is wrapped too, so it clears an app-drawn
+      // pointer that would otherwise stay in force.
+      final click = adaptCursor(SystemMouseCursors.click);
+      expect(click, isNot(same(SystemMouseCursors.click)));
+      expect(adaptCursor(SystemMouseCursors.click), same(click));
+      expect(
+        toolCursor(ToolType.pen, const AppIcons(false)),
+        isNot(SystemMouseCursors.precise),
+      );
+    }
   });
 
   test('every cursor we draw has theme names to fall back on', () {
@@ -89,12 +107,15 @@ void main() {
       }
     });
 
-    test('other platforms: plain crosshair for every tool', () {
-      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      for (final tool in drawing) {
-        expect(toolCursor(tool, regular), SystemMouseCursors.precise);
-      }
-    });
+    test(
+      'platforms without native support: plain crosshair for every tool',
+      () {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        for (final tool in drawing) {
+          expect(toolCursor(tool, regular), SystemMouseCursors.precise);
+        }
+      },
+    );
 
     test(
       'the picture has the cross at the hotspot and the icon beside it',
