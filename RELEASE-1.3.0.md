@@ -101,3 +101,4 @@ M8 vem antes de M6/M1 para que as ferramentas novas já nasçam com os ícones n
 
 - **Todo build de release usa `--no-tree-shake-icons`** (`flutter build windows|macos|linux|appbundle`...). O corte de ícones do Flutter removeu da fonte Phosphor os glifos novos (OCR, QR) e não enxerga glifos escolhidos em tempo de execução (cursores com ícone). A fonte inteira tem 488 KB; conferir `data/flutter_assets/assets/fonts/phosphor/Phosphor.ttf` no pacote (8 KB = cortada).
 - Cursores desenhados pelo app (`registerCursor` / `setCursor`) agora existem em Linux (GDK), Windows (`CreateIconIndirect` + subclasse de `WM_SETCURSOR` na janela da view) e macOS (`NSCursor`).
+- Build do App Store/DMG: **1.3.0+4** (o build 3 já foi enviado). Windows: MSIX de Store segue 1.3.0.0 (a Store exige revisão 0); o número de build só entra na versão de arquivo do .exe.
