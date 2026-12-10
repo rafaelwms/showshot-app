@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show GlobalKey;
+import 'package:flutter/widgets.dart' show GlobalKey, WidgetsBinding;
 import 'package:flutter/rendering.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -31,6 +31,9 @@ class DebugHooks {
 
   /// Wraps the whole app (see `ShoShotApp`); `uishot` renders it to a PNG.
   static final GlobalKey rootKey = GlobalKey(debugLabel: 'debugRoot');
+
+  /// When set, the app is laid out at this size instead of the window's.
+  static final ValueNotifier<Size?> virtualSize = ValueNotifier<Size?>(null);
 
   /// What `main()` decided about the launch (login item? hidden?).
   static String launchSummary = 'n/a';
@@ -164,7 +167,15 @@ class DebugCommandServer {
           // `uishot <png> [pixelRatio]`: renders the app's own widgets (no OS
           // capture, no permission) to a PNG; returns "WxH".
           final out = parts.elementAtOrNull(1);
-          if (out == null) return 'usage: uishot path [pixelRatio]';
+          if (out == null) return 'usage: uishot path [pixelRatio [w h]]';
+          final vw = double.tryParse(parts.elementAtOrNull(3) ?? '');
+          final vh = double.tryParse(parts.elementAtOrNull(4) ?? '');
+          if (vw != null && vh != null) {
+            DebugHooks.virtualSize.value = Size(vw, vh);
+            await WidgetsBinding.instance.endOfFrame;
+            await Future<void>.delayed(const Duration(milliseconds: 400));
+            await WidgetsBinding.instance.endOfFrame;
+          }
           final boundary =
               DebugHooks.rootKey.currentContext?.findRenderObject()
                   as RenderRepaintBoundary?;
@@ -174,6 +185,7 @@ class DebugCommandServer {
           final bytes = await shot.toByteData(format: ImageByteFormat.png);
           final size = '${shot.width}x${shot.height}';
           shot.dispose();
+          DebugHooks.virtualSize.value = null;
           await File(out).writeAsBytes(bytes!.buffer.asUint8List());
           return size;
         case 'render':

@@ -27,9 +27,8 @@ class ShoShotApp extends StatelessWidget {
           final accent = services.systemTheme.accent.color;
           // Above the Navigator so every route (and dialog) sees the icon
           // weight and rebuilds when the setting changes.
-          return RepaintBoundary(
-            key: kDebugMode ? DebugHooks.rootKey : null,
-            child: AppIconsScope(
+          return _debugRoot(
+            AppIconsScope(
               icons: services.settings.settings.boldIcons
                   ? AppIcons.boldWeight
                   : AppIcons.regular,
@@ -56,6 +55,24 @@ class ShoShotApp extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  /// Debug only: lets `uishot` lay the app out at a size other than the
+  /// window's (a small display can't fit the editor's full tool bar). The
+  /// widget type is the same either way, so no state is lost when it flips.
+  Widget _debugRoot(Widget app) {
+    if (!kDebugMode) return app;
+    return ValueListenableBuilder<Size?>(
+      valueListenable: DebugHooks.virtualSize,
+      builder: (context, size, _) => OverflowBox(
+        alignment: Alignment.topLeft,
+        minWidth: size?.width,
+        maxWidth: size?.width,
+        minHeight: size?.height,
+        maxHeight: size?.height,
+        child: RepaintBoundary(key: DebugHooks.rootKey, child: app),
       ),
     );
   }
