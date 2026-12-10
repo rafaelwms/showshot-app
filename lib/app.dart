@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'core/app_icons.dart';
 import 'core/app_scope.dart';
 import 'core/theme.dart';
+import 'debug/debug_server.dart';
 import 'ui/editor/editor_screen.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/overlay/overlay_screen.dart';
@@ -25,29 +27,32 @@ class ShoShotApp extends StatelessWidget {
           final accent = services.systemTheme.accent.color;
           // Above the Navigator so every route (and dialog) sees the icon
           // weight and rebuilds when the setting changes.
-          return AppIconsScope(
-            icons: services.settings.settings.boldIcons
-                ? AppIcons.boldWeight
-                : AppIcons.regular,
-            child: MaterialApp(
-              title: 'Show Shot',
-              debugShowCheckedModeBanner: false,
-              navigatorKey: services.flow.navigatorKey,
-              scaffoldMessengerKey: services.flow.messengerKey,
-              theme: AppTheme.build(
-                brightness: Brightness.light,
-                accent: accent,
+          return RepaintBoundary(
+            key: kDebugMode ? DebugHooks.rootKey : null,
+            child: AppIconsScope(
+              icons: services.settings.settings.boldIcons
+                  ? AppIcons.boldWeight
+                  : AppIcons.regular,
+              child: MaterialApp(
+                title: 'Show Shot',
+                debugShowCheckedModeBanner: false,
+                navigatorKey: services.flow.navigatorKey,
+                scaffoldMessengerKey: services.flow.messengerKey,
+                theme: AppTheme.build(
+                  brightness: Brightness.light,
+                  accent: accent,
+                ),
+                darkTheme: AppTheme.build(
+                  brightness: Brightness.dark,
+                  accent: accent,
+                ),
+                // Follows the OS setting — Flutter's engine already detects this
+                // on macOS/Windows/Linux, no native code of our own needed.
+                themeMode: ThemeMode.system,
+                initialRoute: '/',
+                onGenerateRoute: _onGenerateRoute,
+                builder: Platform.isLinux ? _roundCorners : null,
               ),
-              darkTheme: AppTheme.build(
-                brightness: Brightness.dark,
-                accent: accent,
-              ),
-              // Follows the OS setting — Flutter's engine already detects this
-              // on macOS/Windows/Linux, no native code of our own needed.
-              themeMode: ThemeMode.system,
-              initialRoute: '/',
-              onGenerateRoute: _onGenerateRoute,
-              builder: Platform.isLinux ? _roundCorners : null,
             ),
           );
         },

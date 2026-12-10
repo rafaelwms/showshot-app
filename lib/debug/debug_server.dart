@@ -3,7 +3,8 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart' show GlobalKey;
+import 'package:flutter/rendering.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../core/app_scope.dart';
@@ -27,6 +28,9 @@ class DebugHooks {
   static EditorController? editor;
   static Future<void> Function(String action)? editorAction;
   static VoidCallback? settingsBack;
+
+  /// Wraps the whole app (see `ShoShotApp`); `uishot` renders it to a PNG.
+  static final GlobalKey rootKey = GlobalKey(debugLabel: 'debugRoot');
 
   /// What `main()` decided about the launch (login item? hidden?).
   static String launchSummary = 'n/a';
@@ -113,6 +117,65 @@ class DebugCommandServer {
             ),
           );
           return 'ok stage=${flow.stage.name}';
+        case 'openimage':
+          // `openimage <png> [scale]`: opens the editor on a PNG from disk,
+          // like `demo` (no screen capture, no permission needed).
+          final path = parts.elementAtOrNull(1);
+          if (path == null || !File(path).existsSync()) return 'no file';
+          final scale = double.tryParse(parts.elementAtOrNull(2) ?? '') ?? 1;
+          final codec = await instantiateImageCodec(
+            await File(path).readAsBytes(),
+          );
+          final image = (await codec.getNextFrame()).image;
+          codec.dispose();
+          await flow.debugOpenEditor(
+            CaptureSession(
+              mode: CaptureMode.fullScreen,
+              display: DisplayInfo(
+                id: 0,
+                bounds: Rect.fromLTWH(
+                  0,
+                  0,
+                  image.width / scale,
+                  image.height / scale,
+                ),
+                scale: scale,
+                isPrimary: true,
+                name: 'image',
+                globalPixelRatio: 1,
+              ),
+              image: image,
+              windows: const [],
+            ),
+          );
+          return 'ok stage=${flow.stage.name} image=${image.width}x${image.height}';
+        case 'winsize':
+          // `winsize <w> <h>`: resizes (un-maximizing) and centres the window.
+          final w = double.tryParse(parts.elementAtOrNull(1) ?? '');
+          final h = double.tryParse(parts.elementAtOrNull(2) ?? '');
+          if (w == null || h == null) return 'usage: winsize w h';
+          if (await windowManager.isMaximized()) {
+            await windowManager.unmaximize();
+          }
+          await windowManager.setSize(Size(w, h));
+          await windowManager.center();
+          return 'ok';
+        case 'uishot':
+          // `uishot <png> [pixelRatio]`: renders the app's own widgets (no OS
+          // capture, no permission) to a PNG; returns "WxH".
+          final out = parts.elementAtOrNull(1);
+          if (out == null) return 'usage: uishot path [pixelRatio]';
+          final boundary =
+              DebugHooks.rootKey.currentContext?.findRenderObject()
+                  as RenderRepaintBoundary?;
+          if (boundary == null) return 'no root';
+          final ratio = double.tryParse(parts.elementAtOrNull(2) ?? '') ?? 2;
+          final shot = await boundary.toImage(pixelRatio: ratio);
+          final bytes = await shot.toByteData(format: ImageByteFormat.png);
+          final size = '${shot.width}x${shot.height}';
+          shot.dispose();
+          await File(out).writeAsBytes(bytes!.buffer.asUint8List());
+          return size;
         case 'render':
           // Flattens the annotations exactly as Copy/Save would and writes the
           // PNG to ~/Pictures (the one place both the sandboxed app and a
