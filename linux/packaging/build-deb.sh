@@ -58,7 +58,7 @@ case "$arch" in
 esac
 
 if $build; then
-  flutter build linux --release
+  flutter build linux --release --no-tree-shake-icons
 fi
 bundle="build/linux/$flutter_arch/release/bundle"
 [[ -x "$bundle/shoshot" ]] || { echo "no release bundle at $bundle" >&2; exit 1; }
